@@ -37,3 +37,9 @@ Entry format:
 - **Request:** Pull the latest changes from GitHub and summarize what teammates changed since the last session.
 - **Changes:** Pulled and reviewed commit cd412834a84f0a168a40f80a7589aedc0cfa7a44.
 - **Result:** Worked. Pull succeeded and the worktree is clean. Validation not run because spec.md doesn't exist yet.
+
+## 4 — 2026-11-30
+- **Entered by:** Parker Vannoy
+- **Request:** Commit and push (adds spec.md).
+- **Changes:** Pulled (1 incoming change), read spec.md, committed spec.md and this log entry, and pushed to origin/main.
+- **Result:** Worked. There's no app code yet, so the validation cases can't run. I checked the spec's expected values by hand and all of them are correct: totals $127,500 / $128,100 / $134,600 against a $127,000 estimate, the tie at 846.15 TON, and the $9,639 change order that brings the revised contract to $137,139.
