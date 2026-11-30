@@ -38,7 +38,7 @@ Entry format:
 - **Changes:** Pulled and reviewed commit cd412834a84f0a168a40f80a7589aedc0cfa7a44.
 - **Result:** Worked. Pull succeeded and the worktree is clean. Validation not run because spec.md doesn't exist yet.
 
-## 4 — 2026-11-30
+## 5 — 2026-11-30
 - **Entered by:** Parker Vannoy
 - **Request:** Commit and push (adds spec.md).
 - **Changes:** Pulled (1 incoming change), read spec.md, committed spec.md and this log entry, and pushed to origin/main.
