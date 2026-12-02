@@ -3,6 +3,30 @@
 ## Purpose
 Help an estimator or project owner compare contractor bids, spot problems and see what could change which bidder is lowest. The user makes the final decision.
 
+### The problem
+When bids come in, someone usually retypes each contractor's prices into a spreadsheet, checks the math by hand and compares the bids to the engineer's estimate. That's slow and easy to get wrong. It also makes it hard to tell how close the ranking really is, whether a low bid hides unbalanced prices, or whether the low bid is the best value.
+
+### Who it's for
+- **Main user:** the estimator or project manager comparing bids. This could be at a public agency or private owner comparing contractors, or at a general contractor comparing subcontractors.
+- **Readers of the report:** a supervisor, owner or board who needs to see how the bids compare and why.
+
+### What it helps the user do
+1. **Get bids in one format:** send every bidder the same sheet, then read the returned sheets in without retyping.
+2. **Catch problems early:** math errors, missing prices, prices far from the estimate or the other bids, unbalanced bids, and missing checklist items.
+3. **Understand the ranking:** see how far apart the bids are and which leveling, alternates or quantity changes would change the low bidder.
+4. **Look beyond price:** weigh schedule, safety and experience alongside price.
+5. **Plan after award:** price change orders with the chosen bidder's own unit prices.
+6. **Document the comparison:** print a report that shows the numbers and the reasons behind every flag.
+
+### What it is not
+A decision aid, not a decision-maker. It does not pick the winner, decide whether a bid is responsive or legally acceptable, or accuse a bidder of anything. A flag means "look closer," not "reject."
+
+### Success looks like
+- A typical project (up to 50 items and 10 bidders) goes from returned sheets to a full comparison in under 10 minutes.
+- Every total matches a hand calculation (see Validation).
+- Every flag says what was found and why.
+- Someone who didn't do the comparison can follow it from the printed report alone.
+
 ## Workflow
 1. **Design the sheet:** name the project, then add the items, units, quantities and the engineer's estimate. Choose extra fields (schedule days, checklist items) and set a bid due date.
 2. **Send it:** download the request for bids sheet as a CSV and send it to contractors outside the app.

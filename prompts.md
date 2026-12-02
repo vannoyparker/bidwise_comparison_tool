@@ -103,3 +103,9 @@ Entry format:
 - **Request:** Pull from GitHub before starting the next part.
 - **Changes:** Pulled; already up to date. Added only this log entry.
 - **Result:** Worked. There's no app code yet, so the validation cases can't run.
+
+## 16 — 2026-12-02
+- **Entered by:** Parker Vannoy
+- **Request:** Work through the Purpose section of spec.md and make it more detailed.
+- **Changes:** Expanded Purpose in spec.md. Kept the original sentence and added The problem, Who it's for, What it helps the user do (6 goals), What it is not, and Success looks like (up to 50 items and 10 bidders, comparison in under 10 minutes, totals match hand calculations, every flag explained, report can be followed by a reader who didn't do the comparison).
+- **Result:** Worked. Reran validation cases 1–4 with a script and all match ($127,500 / $128,100 / $134,600, a $1,000 math error, a tie at 846.15 TON, a $9,639 change order). Cases 5–6 need the app.
