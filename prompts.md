@@ -145,3 +145,9 @@ Entry format:
 - **Request:** Work through the Platform and Data section and ask any questions needed to make it detailed.
 - **Changes:** Asked four questions (answers: local file + GitHub Pages; laptop + tablet; Chart.js saved locally; tests in both browser and Node). Rewrote Platform and Data with Technology, Folder layout, Opening the app, Browsers and devices, Privacy and offline use, Saving and opening projects, and Testing. Removed the charts open question and added Chart.js to Sources. Pulled Sienna Richards's Inputs update (a00c58d) first and kept it.
 - **Result:** Worked. Reran validation cases 1–4 with a script and all match ($127,500 / $128,100 / $134,600, a $1,000 math error, a tie at 846.15 TON, a $9,639 change order). Cases 5–6 need the app.
+
+## 23 — 2026-12-02
+- **Entered by:** Parker Vannoy
+- **Request:** Push and pull.
+- **Changes:** Pulled; already up to date. Nothing new to push except this log entry (the Platform and Data update was pushed in entry 22).
+- **Result:** Worked. There's no app code yet, so the validation cases can't run.
