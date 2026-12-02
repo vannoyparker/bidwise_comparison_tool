@@ -114,17 +114,35 @@ Out of scope:
 
 ## Inputs
 ### Before bidding
-- Request for bids sheet design: the user chooses the items, units, quantities and extra fields (such as schedule days and checklist items), then names the project
-- Bid items: description, unit, quantity and engineer's estimate unit price
+- Currency: USD only, using the money precision in `Rules and Assumptions`.
+- Project name: text field, 1-100 characters, no default.
+- Bid due date: calendar picker, no default.
+- Instructions to contractors: multiline text field, no default.
+- Item description: text field, 1-100 characters, no default.
+- Unit: dropdown using the US-customary unit list in `Rules and Assumptions`; no default. Quantity precision for each unit still needs to be defined.
+- Quantity: number box, 0 or greater, blank until entered; allow decimals when supported by the selected unit. Zero is allowed in Inputs, although the Workflow's sheet-design completion condition requires quantities greater than 0; reconcile this mismatch.
+- Engineer's estimate unit price: nonnegative amount in USD, number box, blank until entered, with no product-defined upper limit. Reject negative prices.
+- Extra fields: owner-defined metadata, with a 1-100 character label and a type selected from text, number, Yes/No, or date. Default type is text; values start blank. Use a matching text field, number box, dropdown, or date picker. Numeric custom fields may have a per-field minimum and maximum; otherwise, use supported numeric precision. Contractors cannot edit custom fields under the existing sheet-reading rule.
+- Approved project budget: separate from the engineer's estimate; nonnegative total in USD, number box, blank until entered, with no product-defined upper limit.
 
 ### After bidding
-- Each bidder's unit prices and submitted total
-- CSV file import of returned bid sheets (or typed entry)
-- Leveling adjustments, alternates and quantity changes
-- Checklist: signature, bid bond, addenda and qualifications
-- Schedule, safety score, experience score and scoring weights
-- Award: the chosen bidder and the date
-- Change order: quantity changes, new work costs, markup, bond rate, added days and daily cost
+- Bidder count: integer number box, minimum 1 with no fixed upper limit; start with 3 bidders. Each bidder has a name in a 1-100 character text field, blank until entered.
+- Each bidder's unit prices and submitted total: nonnegative amounts in USD, number boxes, blank until entered; no product-defined upper limit. Reject negative prices; allow and flag a $0 bid price as specified in `Rules and Assumptions`.
+- CSV file import: choose a returned CSV with a file picker; no file is selected by default. Typed entry is also available.
+- Leveling adjustment: signed amount by bidder and bid item, number box, default $0, with no product-defined upper limit.
+- Alternates: description, unit, quantity, estimate and bidder prices use the bid-item fields above. Choose whether to include each alternate with an Include/Exclude dropdown, default Exclude.
+- Quantity changes: signed change to an item's quantity, number box, default 0, with unit-appropriate decimals. The resulting quantity must not be negative.
+- Checklist: signature, bid bond, addenda and qualifications each have a Yes/No dropdown and an optional comments text field. Leave each answer blank until entered.
+- Schedule: proposed duration in calendar days, integer number box from 0 to 3,650, blank until entered.
+- Safety and experience: number boxes from 0 to 100 points, blank until entered.
+- Scoring weights: editable number boxes from 0% to 100%, defaulting to price 60%, schedule 20%, safety 10% and experience 10%. The weights must total 100%.
+- Awarded bidder: dropdown containing the bidders already entered; no default. Leave blank until the user selects one; it may remain blank if the project has not been awarded.
+- Award date: calendar picker with no default. Leave blank until the contract is awarded; it may remain blank if the project has not been awarded.
+- Change order quantity changes: use the existing-item quantity-change field above.
+- Change order new work: add itemized lines with a description, unit, quantity and unit cost using the bid-item fields above.
+- Change order markup and bond rate: number boxes from 0% to 100%, default 0%.
+- Change order added days: integer number box from 0 to 3,650 days, default 0.
+- Change order daily cost: nonnegative amount per day in USD, number box, default $0, with no product-defined upper limit.
 
 ## Processing
 ### Before bidding
