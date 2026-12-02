@@ -106,11 +106,57 @@ Out of scope:
 - Contract documents, payments or project scheduling.
 
 ## Platform and Data
-- Plain HTML, CSS and JavaScript. Opens from `index.html` in a current version of Chrome, Edge, Firefox or Safari.
-- Works offline, with no install, no server and no account. All data stays on the user's computer.
-- **Save project** downloads a `.json` project file with everything in it. **Open project** loads that file back in.
-- **Autosave:** after every change, the app saves to the browser's local storage. When reopened, it offers to restore the last session.
-- Any outside library (for example, for charts) is saved in the project folder, so the app still works offline.
+
+### Technology
+- Plain HTML, CSS and JavaScript. No framework, no build step and nothing to install to use the app.
+- Scripts load with ordinary `<script>` tags, not JavaScript modules, because browsers block modules on pages opened as local files.
+- All the math lives in one file with no screen code (`js/calc.js`), so the same code runs in the browser and in the Node tests.
+
+### Folder layout
+```
+index.html            the app
+styles.css            look and print styles
+js/calc.js            totals, flags, scores, change orders (no screen code)
+js/sheet.js           building and reading bid sheet CSVs
+js/storage.js         save, open and autosave
+js/app.js             tabs, tables, forms and charts
+lib/chart.umd.min.js  Chart.js, a pinned version saved locally (MIT license)
+data/sample-project.json   the validation sample data
+tests/cases.js        the validation cases, shared by both test runners
+tests/tests.html      runs the cases in a browser
+tests/run.js          runs the cases in Node: node tests/run.js
+```
+
+### Opening the app
+- **Local:** download or clone the folder and double-click `index.html`. Works with no internet.
+- **Web link:** the same files are published with GitHub Pages from the repo's `main` branch, so the instructor and teammates can open a link without downloading anything.
+- Both ways run identical code. GitHub Pages only serves the files. Bid data is never uploaded, even when the app is opened from the link.
+
+### Browsers and devices
+- The two latest versions of Chrome, Edge, Firefox and Safari, including Safari on iPad.
+- **Laptop/desktop:** designed for screens 1280 px wide and up.
+- **Tablet:** works in landscape at 1024 px and up. Buttons and inputs are at least 44 px tall for touch. Wide tables scroll sideways with the item column pinned.
+- Phones and portrait tablets will open the app but aren't designed for. A note suggests turning the tablet sideways or using a laptop.
+
+### Privacy and offline use
+- The app makes no network requests. Chart.js and every other file come from the project folder.
+- Bid data stays on the user's computer, in the project file and the browser's storage.
+
+### Saving and opening projects
+- **Save project:** downloads `<project-name>-<YYYY-MM-DD>.json`. This file is the real backup and the way to share work with a teammate.
+- **Open project:** pick a `.json` file. The app checks that it's a project file. A file from a newer app version opens with a warning. Anything else is refused with a message.
+- **Autosave:** about 1 second after each change, the current project is saved in the browser's local storage. Only the most recent project is kept. On the next visit, the app asks "Restore your last session from \<date, time\>?"
+- **Limits to know:**
+  - The local-file copy and the GitHub Pages copy keep separate autosaves.
+  - Clearing browser data deletes the autosave.
+  - Before the tab closes with changes that haven't been saved to a file, the app warns the user.
+- **Size:** a 50-item, 10-bidder project is well under 1 MB, far below the browser's storage limit (about 5 MB).
+
+### Testing
+- `tests/cases.js` holds validation cases 1–6 and the extra checks (blank prices, negative values, ties).
+- **Browser:** open `tests/tests.html` to see pass/fail for every case. Nothing to install.
+- **Terminal:** `node tests/run.js` runs the same cases (Node 18 or newer). It exits with an error if any case fails.
+- Per AGENTS.md, the tests are rerun after every change, and failing work is not pushed.
 
 ## Inputs
 ### Before bidding
@@ -235,11 +281,11 @@ Also check that blank prices are flagged, negative bid prices and quantities are
 - *To be confirmed:* FHWA, *Guidelines on Preparing Engineer's Estimate, Bid Reviews and Evaluation* (2004), for unbalanced bid and bid review practice.
 - Course materials for CCE 220.
 - A hand-check spreadsheet of the validation cases, kept in the repo.
+- Chart.js (chartjs.org), MIT license, version recorded in `lib/`.
 
 ## Open Questions
 1. How are price, schedule, safety and experience each turned into 0–100 before weighting for best value? This formula is missing.
 2. Which items, and how many points each, make up the completeness and risk scores?
 3. Can the user change the 25% thresholds?
 4. How big must a math error be before it's flagged? Proposed: $1 or more, to ignore rounding.
-5. Draw charts by hand or use a library?
-6. Which trusted source will confirm the validation numbers?
+5. Which trusted source will confirm the validation numbers?
