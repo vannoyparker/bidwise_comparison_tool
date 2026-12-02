@@ -55,3 +55,9 @@ Entry format:
 - **Request:** Pull from GitHub.
 - **Changes:** Pulled one incoming commit, Sienna Richards's log entry 6. Added this entry.
 - **Result:** Worked. Pull succeeded and the worktree is clean. There's no app code yet, so the validation cases in spec.md can't run.
+
+## 8 — 2026-12-02
+- **Entered by:** Parker Vannoy
+- **Request:** Update spec.md with the new bid sheet designer requirements.
+- **Changes:** Rewrote spec.md with the new content in the existing Markdown format. Added the request for bids sheet design input, bid sheet template and sheet reading calculations, the RFB sheet CSV and import results outputs, a Bid Sheet Designer first tab with live preview, validation cases 5 (round trip) and 6 (bad sheet), and two out-of-scope items (emailing and collecting bids online; reading PDF, scanned or re-laid-out sheets).
+- **Result:** Worked. There's no app code yet, so the validation cases can't run. Cases 1–4 are unchanged and were already checked by hand. Cases 5–6 need the app to test.
