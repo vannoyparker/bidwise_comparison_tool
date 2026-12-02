@@ -28,13 +28,47 @@ A decision aid, not a decision-maker. It does not pick the winner, decide whethe
 - Someone who didn't do the comparison can follow it from the printed report alone.
 
 ## Workflow
-1. **Design the sheet:** name the project, then add the items, units, quantities and the engineer's estimate. Choose extra fields (schedule days, checklist items) and set a bid due date.
-2. **Send it:** download the request for bids sheet as a CSV and send it to contractors outside the app.
-3. **Bring bids in:** import each returned sheet (or type the bid in). Fix or reject any sheets that fail the checks.
-4. **Compare:** see totals, rankings, math errors and warning flags.
-5. **Adjust:** apply leveling and alternates, and try what-if quantities to see where the low bidder changes.
-6. **Score:** review the best-value, completeness and risk scores. The user picks the winner.
-7. **After award:** price change orders against the chosen bid, then print or export the report.
+The tabs follow these steps from left to right. The user can go back to any earlier step, and later steps update to match.
+
+1. **Design the sheet** *(Bid Sheet Designer)*
+   - User: names the project, then adds items with descriptions, units and quantities, plus the engineer's estimate unit price for each. Chooses extra fields (schedule days, checklist items), writes instructions and sets a bid due date.
+   - App: shows a live preview of the sheet contractors will get. The estimate is never shown on it.
+   - Done when: every item has a description, unit and quantity greater than 0.
+
+2. **Send the sheet** *(Bid Sheet Designer)*
+   - User: downloads the request for bids sheet as a CSV, or prints it, and sends it to contractors outside the app.
+   - App: stamps the sheet with its template ID and saves the design in the project.
+   - If an addendum changes an item, unit or quantity, the user edits the design and sends the new sheet. It gets a new template ID, and sheets returned on the old one are flagged.
+
+3. **Bring bids in** *(Bid Entry)*
+   - User: imports each returned CSV, or types a bid in by hand.
+   - App: checks imported sheets against the template ID and layout, and lists each one as accepted, flagged or rejected, with what to fix. Typed bids skip the template check, but still go through the price checks (blank, text and negative values).
+   - Done when: at least two bids are in. Rejected sheets can be fixed and imported again.
+
+4. **Compare** *(Compare)*
+   - App: calculates the totals and rankings, the difference from the estimate, math errors, warning flags and the unbalanced bid screen. The low bidder is highlighted.
+   - User: reviews the flags and their reasons.
+
+5. **Adjust** *(Adjust)*
+   - User: applies leveling adjustments and alternates, and tries what-if quantities.
+   - App: recalculates the totals and rankings and shows where the low bidder changes. The original bids stay unchanged, so adjustments can be cleared.
+
+6. **Score** *(Scores)*
+   - User: enters the schedule, safety and experience inputs, and sets the weights if not using the defaults.
+   - App: shows the best-value, completeness and risk scores side by side with price.
+
+7. **Record the award** *(Scores)*
+   - User: marks the chosen bidder as awarded. The app never picks one.
+   - App: saves the choice and the date in the project and shows them on the report. The chosen bidder doesn't have to be the low bidder or the top scorer.
+
+8. **After award** *(Change Orders, Report)*
+   - User: prices change orders against the awarded bid, then prints or exports the report.
+   - App: uses the awarded bidder's unit prices and shows the revised contract total.
+   - Change orders often come weeks later. The user saves the project file and opens it again when needed.
+
+**At any step:** Save project downloads the `.json` file, and the browser autosaves. The Report tab can print whatever is done so far.
+
+**Shortcut:** Load sample data fills in steps 1–3 with the validation data, for demos and testing.
 
 ## Out of Scope
 - Emailing sheets to contractors or collecting bids online
@@ -64,6 +98,7 @@ A decision aid, not a decision-maker. It does not pick the winner, decide whethe
 - Leveling adjustments, alternates and quantity changes
 - Checklist: signature, bid bond, addenda and qualifications
 - Schedule, safety score, experience score and scoring weights
+- Award: the chosen bidder and the date
 - Change order: quantity changes, new work costs, markup, bond rate, added days and daily cost
 
 ## Processing
@@ -94,7 +129,7 @@ A decision aid, not a decision-maker. It does not pick the winner, decide whethe
 - Best-value, completeness and risk scores
 - Change order breakdown and revised contract totals
 - Charts
-- Printable summary report and CSV export
+- Printable summary report (including the awarded bidder and the date) and CSV export
 
 ## File Formats
 **Request for bids sheet (CSV)**, one per bidder:
@@ -108,7 +143,7 @@ A decision aid, not a decision-maker. It does not pick the winner, decide whethe
 
 **Import rules:** the template ID and layout must match. Prices can include `$` and commas. A blank price counts as missing. Text in a price cell is an error. The import results name the file, row and column of every problem.
 
-**Project file (.json):** includes the app version, sheet design, bids, adjustments, scoring weights and change orders.
+**Project file (.json):** includes the app version, sheet design and its revision history (template IDs), bids, adjustments, scoring weights, the award and change orders.
 
 **Exports:** a comparison CSV with one row per item, columns for each bidder and the estimate, and a totals row. The summary report prints through the browser, including to PDF.
 
