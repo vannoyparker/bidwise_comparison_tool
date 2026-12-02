@@ -97,3 +97,9 @@ Entry format:
 - **Request:** Push and commit.
 - **Changes:** None. The worktree was already clean and in sync with origin/main (the spec restructure was pushed in entry 13). Added only this log entry.
 - **Result:** Worked. There's no app code yet, so the validation cases can't run.
+
+## 15 — 2026-12-02
+- **Entered by:** Parker Vannoy
+- **Request:** Pull from GitHub before starting the next part.
+- **Changes:** Pulled; already up to date. Added only this log entry.
+- **Result:** Worked. There's no app code yet, so the validation cases can't run.
