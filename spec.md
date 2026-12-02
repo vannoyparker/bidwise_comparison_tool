@@ -36,12 +36,12 @@ The tabs follow these steps from left to right. The user can go back to any earl
    - Done when: every item has a description, unit and quantity greater than 0.
 
 2. **Send the sheet** *(Bid Sheet Designer)*
-   - User: downloads the request for bids sheet as a CSV, or prints it, and sends it to contractors outside the app.
+   - User: downloads the request for bids sheet as a CSV, or prints it, and sends it to contractors by email, outside the app.
    - App: stamps the sheet with its template ID and saves the design in the project.
    - If an addendum changes an item, unit or quantity, the user edits the design and sends the new sheet. It gets a new template ID, and sheets returned on the old one are flagged.
 
 3. **Bring bids in** *(Bid Entry)*
-   - User: imports each returned CSV, or types a bid in by hand.
+   - User: saves each CSV that contractors email back, then imports it, or types a bid in by hand.
    - App: checks imported sheets against the template ID and layout, and lists each one as accepted, flagged or rejected, with what to fix. Typed bids skip the template check, but still go through the price checks (blank, text and negative values).
    - Done when: at least two bids are in. Rejected sheets can be fixed and imported again.
 
@@ -71,14 +71,39 @@ The tabs follow these steps from left to right. The user can go back to any earl
 **Shortcut:** Load sample data fills in steps 1–3 with the validation data, for demos and testing.
 
 ## Out of Scope
-- Emailing sheets to contractors or collecting bids online
-- Reading sheets saved as PDF, scanned or photographed, or edited into a different layout
-- Logins or a database
-- Reading PDF bids
-- AI choosing the winner
-- Deciding whether a bid should be legally rejected
-- Multiple users editing at once
-- Tracking change order history
+These are things the app does not do. Where the user still has to do something, it says what happens instead.
+
+### Email and bid delivery
+The app never connects to email. Email is how sheets travel, but it happens entirely in the user's own email program:
+
+| Step | Inside the app | Outside the app (user's email) |
+|---|---|---|
+| Sending sheets | Exports the blank request for bids sheet as a CSV file | The user attaches the CSV to an email and sends it to contractors |
+| Receiving bids | Imports the filled-in CSV files | Contractors email the filled-in CSV back. The user saves each attachment to their computer, then imports it |
+
+Out of scope:
+- Sending, receiving or reading email, or connecting to any email account
+- Keeping a contractor contact list or mailing list
+- Tracking who received a sheet, who opened it or who replied
+- Sending reminders, addenda notices or award notices
+- Collecting bids through an online form or portal
+- Recording when a bid arrived, or enforcing the bid due date. The due date is printed on the sheet, and the user decides what to do with late bids.
+
+### File types
+- Reading bids saved as PDF, Excel (`.xlsx`), scanned or photographed. The returned file must be a CSV. The sheet's instructions tell contractors to keep it as CSV.
+- Reading sheets edited into a different layout. These are rejected with a message saying what changed (see File Formats).
+
+### Accounts, storage and teamwork
+- Logins, user accounts or a database. Work is saved in a project file and the browser (see Platform and Data).
+- More than one person editing at once. Teammates can share the project file, but one person edits at a time.
+
+### Decisions
+- Choosing the winner, by AI or otherwise. The user marks the award.
+- Deciding whether a bid is responsive, or whether it should be legally rejected.
+
+### After award
+- Tracking change order history or approvals. The app prices one change order at a time against the awarded bid.
+- Contract documents, payments or project scheduling.
 
 ## Platform and Data
 - Plain HTML, CSS and JavaScript. Opens from `index.html` in a current version of Chrome, Edge, Firefox or Safari.
@@ -133,7 +158,7 @@ The tabs follow these steps from left to right. The user can go back to any earl
 
 ## File Formats
 **Request for bids sheet (CSV)**, one per bidder:
-- Header rows: Template ID, Project name, Bid due date, Instructions, and blanks for Bidder name and Date.
+- Header rows: Template ID, Project name, Bid due date, Instructions, and blanks for Bidder name and Date. The instructions tell contractors to fill in only the open cells, keep the file as CSV, and email it back by the due date.
 - Item table columns: Item No. | Description | Unit | Quantity | Unit Price ($) | Amount ($). The first four are locked. The contractor fills in the last two.
 - A Total Bid ($) row, filled in by the contractor.
 - Extra field rows: Schedule (calendar days), then each checklist item answered Yes/No.
