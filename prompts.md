@@ -133,3 +133,9 @@ Entry format:
 - **Request:** Work through the Out of Scope section, making it obvious that email is not handled inside the app: blank sheets go out by email and bids come back by email, but the app only exports and imports the CSV files.
 - **Changes:** Rewrote Out of Scope into groups: Email and bid delivery (with an inside-vs-outside-the-app table), File types, Accounts, storage and teamwork, Decisions, and After award. Merged the duplicate PDF item. Added Excel (.xlsx), contact lists, reply tracking, reminders and due-date enforcement as out of scope. Updated Workflow steps 2–3 and the bid sheet instructions row to mention email.
 - **Result:** Worked. Reran validation cases 1–4 with a script and all match ($127,500 / $128,100 / $134,600, a $1,000 math error, a tie at 846.15 TON, a $9,639 change order). Cases 5–6 need the app.
+
+## 21 — 2026-12-02
+- **Entered by:** Parker Vannoy
+- **Request:** Push and pull.
+- **Changes:** Pulled; already up to date. Nothing new to push except this log entry (the Out of Scope update was pushed in entry 20).
+- **Result:** Worked. There's no app code yet, so the validation cases can't run.
