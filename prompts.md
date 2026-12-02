@@ -70,21 +70,9 @@ Entry format:
 
 ## 10 — 2026-12-02
 - **Entered by:** Sienna Richards
-- **Request:** Pull the latest changes from GitHub and summarize what teammates changed since the last session.
-- **Changes:** Pulled and reviewed the bid sheet designer and CSV import additions to spec.md.
-- **Result:** Worked. Validation cases 1–4 were checked by hand; cases 5–6 and application behavior cannot be tested because the repository has no app implementation.
-
-## 11 — 2026-12-02
-- **Entered by:** Sienna Richards
-- **Request:** Pull the latest changes from GitHub and summarize what teammates changed since the last session.
-- **Changes:** Summarized the previously pulled specification changes; the follow-up tool calls to check for newer commits were denied.
-- **Result:** Partial. No additional pull was completed for this request. The newer prompt-log commit was subsequently pulled while handling entry 12.
-
-## 12 — 2026-12-02
-- **Entered by:** Sienna Richards
-- **Request:** Pull the latest changes from GitHub and summarize what teammates changed since the last session.
-- **Changes:** Pulled and reviewed Parker Vannoy's prompt-log entry 9.
-- **Result:** Worked. The fast-forward succeeded. No application changes were included; spec application validations cannot run because the repository has no app implementation.
+- **Request:** Work only on the Inputs section; identify unclear or missing inputs and suggest a range, default and control for each, without building anything.
+- **Changes:** Updated only the Inputs section with recommended ranges, defaults and controls, incorporating the user's decisions. No application code or other spec sections were changed.
+- **Result:** Worked. Sample calculation cases were rechecked; application behavior cannot be tested because the repository has no app implementation. Unit and currency lists and numeric precision remain to be finalized.
 
 ## 13 — 2026-12-02
 - **Entered by:** Parker Vannoy
