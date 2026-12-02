@@ -121,3 +121,9 @@ Entry format:
 - **Request:** Work through the Workflow section of spec.md.
 - **Changes:** Expanded Workflow to 8 steps. Each step names its tab and says what the user does, what the app does, and when it's done. Added a Record the award step, re-issuing the sheet with a new template ID after an addendum, price checks for typed-in bids, reopening the project for later change orders, and the Load sample data shortcut. Added the award to Inputs, the awarded bidder and date to the report output, and the award and template revision history to the project file.
 - **Result:** Worked. Reran validation cases 1–4 with a script and all match ($127,500 / $128,100 / $134,600, a $1,000 math error, a tie at 846.15 TON, a $9,639 change order). Cases 5–6 need the app.
+
+## 19 — 2026-12-02
+- **Entered by:** Parker Vannoy
+- **Request:** Push and commit.
+- **Changes:** None. The worktree was already clean and in sync with origin/main (the Workflow update was pushed in entry 18). Added only this log entry.
+- **Result:** Worked. There's no app code yet, so the validation cases can't run.
