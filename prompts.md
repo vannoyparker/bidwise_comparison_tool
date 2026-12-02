@@ -67,3 +67,21 @@ Entry format:
 - **Request:** Commit and push.
 - **Changes:** None. The worktree was already clean and in sync with origin/main (the spec update was pushed in entry 8). Added only this log entry.
 - **Result:** Worked. There's no app code yet, so the validation cases can't run.
+
+## 10 — 2026-12-02
+- **Entered by:** Sienna Richards
+- **Request:** Pull the latest changes from GitHub and summarize what teammates changed since the last session.
+- **Changes:** Pulled and reviewed the bid sheet designer and CSV import additions to spec.md.
+- **Result:** Worked. Validation cases 1–4 were checked by hand; cases 5–6 and application behavior cannot be tested because the repository has no app implementation.
+
+## 11 — 2026-12-02
+- **Entered by:** Sienna Richards
+- **Request:** Pull the latest changes from GitHub and summarize what teammates changed since the last session.
+- **Changes:** Summarized the previously pulled specification changes; the follow-up tool calls to check for newer commits were denied.
+- **Result:** Partial. No additional pull was completed for this request. The newer prompt-log commit was subsequently pulled while handling entry 12.
+
+## 12 — 2026-12-02
+- **Entered by:** Sienna Richards
+- **Request:** Pull the latest changes from GitHub and summarize what teammates changed since the last session.
+- **Changes:** Pulled and reviewed Parker Vannoy's prompt-log entry 9.
+- **Result:** Worked. The fast-forward succeeded. No application changes were included; spec application validations cannot run because the repository has no app implementation.
