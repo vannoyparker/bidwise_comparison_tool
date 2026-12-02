@@ -139,3 +139,9 @@ Entry format:
 - **Request:** Push and pull.
 - **Changes:** Pulled; already up to date. Nothing new to push except this log entry (the Platform and Data update was pushed in entry 22).
 - **Result:** Worked. There's no app code yet, so the validation cases can't run.
+
+## 24 — 2026-12-02
+- **Entered by:** Parker Vannoy
+- **Request:** Work through the Processing section.
+- **Changes:** Asked four questions (answers: best-value points as a ratio to the best; completeness = 70 items + 30 checklist; risk as points per problem capped at 100; threshold adjustable 5–50% with math errors at $1 or more). Rewrote Processing with detailed rules and formulas for the bid sheet template, sheet reading (accepted, flagged or rejected), totals and ranking, math errors, estimate and budget comparison, flags, the unbalanced bid screen, leveling, alternates, what-if and low bidder crossover, best-value, completeness and risk scores, and change order cost. Added the flag threshold to Inputs, threshold and math error rules to Rules and Assumptions, and validation case 7 (flags and scores). Removed 4 answered open questions.
+- **Result:** Worked. Reran validation cases 1–4 with a script and all match. Computed case 7's values from the sample data (only Charlie's excavation is flagged, at 41.7% above the estimate; price points 100.0 / 99.5 / 94.7). Cases 5–6 need the app.

@@ -153,7 +153,7 @@ tests/run.js          runs the cases in Node: node tests/run.js
 - **Size:** a 50-item, 10-bidder project is well under 1 MB, far below the browser's storage limit (about 5 MB).
 
 ### Testing
-- `tests/cases.js` holds validation cases 1–6 and the extra checks (blank prices, negative values, ties).
+- `tests/cases.js` holds validation cases 1–7 and the extra checks (blank prices, negative values, ties).
 - **Browser:** open `tests/tests.html` to see pass/fail for every case. Nothing to install.
 - **Terminal:** `node tests/run.js` runs the same cases (Node 18 or newer). It exits with an error if any case fails.
 - Per AGENTS.md, the tests are rerun after every change, and failing work is not pushed.
@@ -181,6 +181,7 @@ tests/run.js          runs the cases in Node: node tests/run.js
 - Checklist: signature, bid bond, addenda and qualifications each have a Yes/No dropdown and an optional comments text field. Leave each answer blank until entered.
 - Schedule: proposed duration in calendar days, integer number box from 0 to 3,650, blank until entered.
 - Safety and experience: number boxes from 0 to 100 points, blank until entered.
+- Flag threshold: number box from 5% to 50%, default 25%.
 - Scoring weights: editable number boxes from 0% to 100%, defaulting to price 60%, schedule 20%, safety 10% and experience 10%. The weights must total 100%.
 - Awarded bidder: dropdown containing the bidders already entered; no default. Leave blank until the user selects one; it may remain blank if the project has not been awarded.
 - Award date: calendar picker with no default. Leave blank until the contract is awarded; it may remain blank if the project has not been awarded.
@@ -191,21 +192,140 @@ tests/run.js          runs the cases in Node: node tests/run.js
 - Change order daily cost: nonnegative amount per day in USD, number box, default $0, with no product-defined upper limit.
 
 ## Processing
+In the formulas below, *T* is the flag threshold (default 25%, adjustable from 5% to 50%). "More than" means strictly more, so a price exactly 25% above the estimate is not flagged.
+
 ### Before bidding
-- **Bid sheet template:** build a fixed-layout sheet from the user's design, with locked item, unit and quantity columns and blank cells for contractors to fill in. Each sheet carries a template ID.
+
+#### Bid sheet template
+- Builds the request for bids sheet from the design, in the layout set out in File Formats: header rows, item rows, a Total Bid ($) row, then the extra field rows.
+- Item No., Description, Unit and Quantity are locked. Unit Price ($), Amount ($), Total Bid ($), schedule days and checklist answers are left blank for the contractor.
+- **Template ID:** `RFB-<SHORT NAME>-<YYYYMMDD>-<check code>`. The 4-character check code is calculated from every item's number, description, unit and quantity, in order. The same design always gives the same code, and any change to those columns gives a new one.
+- **Revisions:** after an addendum, the revised design gets a new template ID. Earlier IDs are kept in the project's revision history.
 
 ### After bidding
-- **Sheet reading:** check that a returned sheet matches the template ID and layout. Reject a sheet that doesn't match, or flag the cells that don't, and say what to fix. Contractors can only enter prices, schedule days and checklist answers.
-- **Totals:** quantity x unit price for each item, added up and ranked from low to high
-- **Math errors:** compare submitted and calculated totals
-- **Estimate comparison:** percent above or below the engineer's estimate
-- **Flags:** missing prices, and prices more than 25% above or below the estimate or the median bid price
-- **Unbalanced bid screen:** flag a bid with prices both more than 25% above and more than 25% below the estimate
-- **Leveling, alternates and what-if:** recalculate totals and rankings, and find where the low bidder changes
-- **Best-value score:** weigh price (60%), schedule (20%), safety (10%) and experience (10%)
-- **Change order cost:** quantity changes at bid prices, plus marked-up new work, time costs and bond
-- **Completeness score (0-100):** based on priced items and checklist
-- **Risk score (0-100):** based on math errors, missing items, unusual prices and difference from the estimate
+
+#### Sheet reading
+Each imported CSV goes through these checks in order:
+1. **Read the file:** standard CSV with commas and quoted text. A CSV saved from Excel is fine.
+2. **Template ID:**
+   - Missing or unknown ID: **rejected**.
+   - An ID from an earlier revision: **flagged** as "This sheet is from an earlier revision (addendum)."
+3. **Layout:** the columns, the item rows and the extra field rows must match the design. A missing or extra column or row is **rejected**.
+4. **Locked cells:** Item No., Description, Unit and Quantity must match the design, ignoring extra spaces. A changed locked cell is **rejected**, because the bid would be for different work.
+5. **Contractor cells:**
+   - Prices can include `$`, commas and spaces.
+   - Blank: missing.
+   - Text, or a negative number (including one in parentheses): **flagged**, and the cell is treated as missing.
+6. **Bidder name:**
+   - Blank: flagged, and the user is asked to type it.
+   - Same name as a bid already imported: the user chooses to replace that bid or keep both.
+
+| Result | Meaning |
+|---|---|
+| **Accepted** | Imported with no problems |
+| **Flagged** | Imported, with the problem cells marked |
+| **Rejected** | Not imported |
+
+Every problem lists the file, row, column, what's wrong and how to fix it. Typed-in bids skip steps 1–4.
+
+#### Totals and ranking
+- **Item amount** = quantity × unit price, calculated by the app.
+- **Calculated total** = the sum of the item amounts for the base bid. Alternates are added only when included (see Leveling, alternates and what-if).
+- Rankings use the calculated total, never the submitted total.
+- **Ranking:** bids are ranked from lowest to highest. Totals within half a cent of each other tie and share a rank, and the next rank is skipped (1, 1, 3).
+- **Incomplete bids:** a bid with any missing price is labeled "Incomplete: total leaves out N items." It is listed below the complete bids and not ranked, because its total is too low.
+
+#### Math errors
+- **Item level:** if the contractor filled in an Amount, the app compares it with quantity × unit price. A difference of $1.00 or more is flagged. The app uses the unit price, and the flag shows both numbers so the user can decide.
+- **Total level:** the submitted Total Bid ($) is compared with the calculated total. A difference of $1.00 or more is flagged with the amount and direction, for example "Submitted $133,600 is $1,000 less than the calculated $134,600."
+- Differences under $1.00 are treated as rounding.
+- A blank submitted total is flagged as missing, not as a math error.
+
+#### Estimate comparison
+- **Per bid:** difference = calculated total − estimate total, shown in $ and as % of the estimate total, to 1 decimal place, with "above" or "below".
+- **Per item:** the same comparison using the unit prices.
+- An item with no estimate price is left out of the estimate total, and a note says so.
+- **Budget:** if an approved project budget is entered, each bid is also shown $ and % over or under that budget.
+
+#### Flags
+Each item in each bid is checked:
+
+| Flag | Rule | Example message |
+|---|---|---|
+| Missing price | Unit price blank, or treated as missing | "Asphalt paving: no unit price" |
+| Zero price | Unit price is $0.00 | "Mobilization: $0.00 LS. Confirm with bidder." |
+| Far from the estimate | \|price − estimate\| ÷ estimate is more than *T* | "Excavation: $17.00/CY is 41.7% above the estimate of $12.00/CY" |
+| Far from the other bids | \|price − median\| ÷ median is more than *T* | "Mobilization: $9,000.00 LS is 59.1% below the median bid of $22,000.00" |
+
+- **Median:** the median of every bidder's unit price for that item, this bidder included. It is used only when at least 3 bidders priced the item. Otherwise the check is skipped and a note says why.
+- An item with no estimate price skips the estimate check.
+
+#### Unbalanced bid screen
+- A bid is flagged "Possibly unbalanced" if it has at least one item more than *T* above the estimate **and** at least one item more than *T* below it.
+- The flag lists the high and low items with their percentages.
+- This is a math screen only. It does not decide whether a bid is materially unbalanced. The user does.
+
+#### Leveling, alternates and what-if
+- **Leveling:** the signed $ adjustment the user enters for a bidder's item is added to that item's amount.
+- **Alternates:** each alternate's amount (quantity × the bidder's alternate unit price) is added only when that alternate is set to Include.
+- **Adjusted total** = calculated total + leveling adjustments + included alternates. Original and adjusted totals and ranks are shown side by side. Clearing all adjustments returns to the original bids.
+- **What-if quantities:** the user changes one or more item quantities, and every total and rank updates right away. Original quantities are kept.
+- **Low bidder crossover:** for a chosen item, the app finds every quantity from 0 up where the low bidder changes.
+  - For each pair of bidders A and B: *q* = (B's total without the item − A's total without the item) ÷ (A's unit price − B's unit price).
+  - It lists the quantities, in order, where the lowest total switches, rounded to 2 decimals, with the unit. Example: "Asphalt paving: Alpha is lowest up to 846.15 TON, Bravo above that."
+  - If the bidders' unit prices for the item are equal, there is no crossover for that pair.
+
+#### Best-value score (0–100, higher is better)
+Each factor is first turned into 0–100 points, then weighted:
+
+| Factor | Points | Default weight |
+|---|---|---|
+| Price | 100 × lowest adjusted total ÷ this bid's adjusted total | 60% |
+| Schedule | 100 × shortest schedule (days) ÷ this bid's schedule (days) | 20% |
+| Safety | The 0–100 score the user entered | 10% |
+| Experience | The 0–100 score the user entered | 10% |
+
+- **Best value** = sum of weight × points, shown to 1 decimal place, with each factor's points shown beside it.
+- A blank schedule, safety or experience value scores 0 points for that factor and is flagged. A schedule of 0 days can't be scored and is flagged.
+- The lowest adjusted total and shortest schedule come from complete bids only. Incomplete bids are scored but labeled "Incomplete."
+
+#### Completeness score (0–100, higher is better)
+- **Completeness** = 70 × (items priced ÷ total items) + 30 × (checklist items answered Yes ÷ total checklist items), rounded to a whole number.
+- A $0.00 price counts as priced. A blank checklist answer counts as not Yes.
+- If the design has no checklist items, the full 100 points come from items priced.
+
+#### Risk score (0–100, higher is worse)
+Points are added for each problem, up to 100:
+
+| Problem | Points |
+|---|---|
+| Math error in the total ($1.00 or more) | 25 |
+| Missing price | 10 each, up to 30 |
+| Item flagged as far from the estimate or the other bids (counted once per item) | 5 each, up to 20 |
+| Possibly unbalanced | 15 |
+| Calculated total more than 10% above or below the estimate total | 10 |
+
+The breakdown is shown with the score, so the user can see where every point came from.
+
+#### Change order cost
+Priced against the awarded bid. Until a bidder is awarded, the Change Orders tab asks the user to record the award first.
+
+| Part | Formula |
+|---|---|
+| Quantity changes | Sum of (quantity change × awarded unit price). Decreases give credits. |
+| New work | Sum of (quantity × unit cost) × (1 + markup %). Markup applies only to new work, since bid prices already include it. |
+| Time | Added days × daily cost |
+| Subtotal | Quantity changes + new work + time |
+| Bond | Bond rate × subtotal. No bond on a credit (subtotal below $0). |
+| **Change order total** | Subtotal + bond |
+| **Revised contract** | Awarded bid's adjusted total + change order total |
+
+Example (validation case 4):
+- Quantity changes: 200 CY × $11.00 = $2,200
+- New work: $5,000 × 1.15 = $5,750
+- Time: 3 days × $500 = $1,500
+- Subtotal: $9,450. Bond: 2% × $9,450 = $189
+- Change order total: **$9,639**. Revised contract: $127,500 + $9,639 = **$137,139**
 
 ## Outputs
 ### Before bidding
@@ -243,7 +363,8 @@ tests/run.js          runs the cases in Node: node tests/run.js
 - **Blanks:** a blank price is missing. It is never treated as $0.
 - **Zero and negative:** a $0 price is allowed but flagged. Negative prices and quantities are rejected.
 - **Ties:** equal totals share a rank, and the next rank is skipped (1, 1, 3).
-- **Flags:** the 25% threshold is compared against both the engineer's estimate and the median bid price for that item.
+- **Flags:** the threshold defaults to 25% and can be set from 5% to 50%. It is compared against both the engineer's estimate and the median bid price for that item. The threshold in use is saved in the project and printed on the report.
+- **Math errors:** differences under $1.00 are treated as rounding. When a unit price and its amount disagree, the app uses the unit price and flags the difference.
 - **Weights:** best-value weights must add up to 100%. The defaults are 60/20/10/10.
 - **Scores:** for completeness, higher is better. For risk, higher is worse. Both are labeled that way on screen.
 - **Decisions:** the app never picks a winner and never says a bid must be legally rejected.
@@ -274,6 +395,13 @@ Sample data (made up). Confirm the expected values by hand and add a trusted sou
 4. **Change order:** for Alpha, add 200 CY of excavation, $5,000 of new work at 15% markup, 3 days at $500 per day and a 2% bond on the whole change. The change order is $9,639, and the revised contract is $137,139.
 5. **Bid sheet round trip:** design a sheet, fill it in with the sample prices, and import it. The results should match case 1.
 6. **Bad sheet:** a sheet with a changed quantity, a missing column or text in a price cell should be rejected or flagged with a clear message.
+7. **Flags and scores (threshold 25%):**
+   - Only Charlie's excavation is flagged: $17.00/CY is 41.7% above the $12.00/CY estimate. It is 21.4% above the $14.00/CY median, so the median check doesn't flag it.
+   - No bid is possibly unbalanced.
+   - Totals vs. the estimate: Alpha 0.4% above, Bravo 0.9% above, Charlie 6.0% above.
+   - Price points: Alpha 100.0, Bravo 99.5, Charlie 94.7.
+   - Risk: Alpha 0, Bravo 0, Charlie 5. Charlie's risk is 30 with the case 2 math error.
+   - Completeness: 100 for every bid, when all checklist items are Yes.
 
 Also check that blank prices are flagged, negative bid prices and quantities are rejected, and tied bids share a rank.
 
@@ -284,8 +412,4 @@ Also check that blank prices are flagged, negative bid prices and quantities are
 - Chart.js (chartjs.org), MIT license, version recorded in `lib/`.
 
 ## Open Questions
-1. How are price, schedule, safety and experience each turned into 0–100 before weighting for best value? This formula is missing.
-2. Which items, and how many points each, make up the completeness and risk scores?
-3. Can the user change the 25% thresholds?
-4. How big must a math error be before it's flagged? Proposed: $1 or more, to ignore rounding.
-5. Which trusted source will confirm the validation numbers?
+1. Which trusted source will confirm the validation numbers?
