@@ -185,6 +185,8 @@ tests/run.js          runs the cases in Node: node tests/run.js
 - Scoring weights: editable number boxes from 0% to 100%, defaulting to price 60%, schedule 20%, safety 10% and experience 10%. The weights must total 100%.
 - Awarded bidder: dropdown containing the bidders already entered; no default. Leave blank until the user selects one; it may remain blank if the project has not been awarded.
 - Award date: calendar picker with no default. Leave blank until the contract is awarded; it may remain blank if the project has not been awarded.
+- Reason for award: multiline text field, 1–1,000 characters, required when an awarded bidder is selected.
+- Flag note: optional text field, up to 500 characters, one per flag.
 - Change order quantity changes: use the existing-item quantity-change field above.
 - Change order new work: add itemized lines with a description, unit, quantity and unit cost using the bid-item fields above.
 - Change order markup and bond rate: number boxes from 0% to 100%, default 0%.
@@ -328,17 +330,86 @@ Example (validation case 4):
 - Change order total: **$9,639**. Revised contract: $127,500 + $9,639 = **$137,139**
 
 ## Outputs
+Every number shown or exported carries its unit, `$` or `%` (see Rules and Assumptions).
+
 ### Before bidding
-- Request for bids sheet, downloaded as a CSV (and optionally printable) to send to contractors, with instructions and a bid due date
+- **Request for bids sheet** *(Bid Sheet Designer)*: a CSV download named `<project>-RFB-<template ID>.csv`, laid out as in File Formats. **Print sheet** prints the same sheet on letter-size paper. The engineer's estimate is never included.
 
 ### After bidding
-- Import results showing which returned sheets were accepted, and any errors
-- Bid comparison table with totals and rankings
-- Warning flags with reasons
-- Best-value, completeness and risk scores
-- Change order breakdown and revised contract totals
-- Charts
-- Printable summary report (including the awarded bidder and the date) and CSV export
+
+#### Import results *(Bid Entry)*
+- Summary line, for example "3 accepted, 1 flagged, 1 rejected."
+- Table: File | Bidder | Result (Accepted, Flagged or Rejected) | Problems (row, column, what's wrong, how to fix it).
+
+#### Bid comparison table *(Compare)*
+- **One row per item:** Item No., Description, Unit, Quantity, then Estimate Unit Price ($/unit) and Amount ($), then each bidder's Unit Price ($/unit) and Amount ($).
+- **Footer rows:** Calculated Total ($), Submitted Total ($), Math Error ($), vs. Estimate (% above or below) and Rank.
+- **Highlighting:**
+  - The low bidder's column is highlighted.
+  - Flagged cells get a color **and** an icon. Hovering over or tapping a cell shows the flag message.
+  - Incomplete bids sit on the right and are labeled "Incomplete."
+- **Adjust tab:** original and adjusted totals and ranks side by side, plus the low bidder crossover list.
+
+#### Warning flags list *(Compare)*
+- One line per flag: Bidder | Item | Flag type | Message | Note.
+- Can be filtered by bidder and by flag type.
+- The user can add an optional note to any flag, for example "Called bidder, price confirmed." Notes print on the report.
+
+#### Scores *(Scores)*
+- One row per bidder:
+  - Price, schedule, safety and experience points, and the best-value score
+  - Completeness score
+  - Risk score, with its breakdown
+- Column labels say "higher is better" or "higher is worse."
+- The weights and the flag threshold in use are shown above the table.
+
+#### Award *(Scores)*
+- Shows the awarded bidder, the award date and the **reason for award**. The reason is required when marking the award.
+- If the awarded bidder is not the low bidder or the top best-value score, a plain note says so, for example "Awarded bidder is ranked 2 on price." It is a fact, not a warning.
+
+#### Change order breakdown *(Change Orders)*
+- A table with each part: quantity changes, new work with markup, time, subtotal, bond and the change order total.
+- Below it: original contract ($), change order ($), revised contract ($), and the change as % of the original contract.
+
+#### Charts
+| Chart | Tab | Shows |
+|---|---|---|
+| Bid totals vs. estimate | Compare | A bar for each bidder's adjusted total ($), with lines at the estimate total and the budget (if entered). The low bidder is in the highlight color. |
+| Item % from estimate | Compare | A grid of items × bidders, each cell colored by % above or below the estimate. Cells over the threshold are outlined and labeled with their %. |
+| What-if crossover | Adjust | Each bidder's total ($) as one item's quantity changes, with crossover points marked and labeled (for example "846.15 TON"). |
+| Best-value breakdown | Scores | A stacked bar per bidder showing points from price, schedule, safety and experience. |
+
+- Every chart has a title, axis labels with units, a legend and value labels.
+- Color is never the only signal: each chart also uses labels or patterns.
+- The item % grid is a colored table, not a Chart.js chart.
+
+#### Printed report *(Report)*
+- **Paper:** letter size, landscape, 0.5 in margins.
+- **On every page:** a header with the project name, template ID and print date. A footer with "Page X of Y" and "The award decision was made by the user, not the app."
+- **Page 1 — Summary:**
+  - The project, bid due date, estimate total, budget and number of bids.
+  - One row per bidder: adjusted total ($), vs. estimate (%), rank, best value, completeness, risk and flag count.
+  - The award and its reason.
+  - The threshold and weights used.
+  - The bid totals chart.
+- **Detail pages:**
+  1. Item comparison table
+  2. All flags, with the user's notes
+  3. Adjustments (leveling, alternates and what-if), with the crossover chart
+  4. Scores and breakdowns, with the best-value chart
+  5. Item % from estimate grid
+  6. Change orders (if any)
+  7. Import results and the sheet's revision history
+- The report prints whatever is done so far. Unfinished sections say "Not completed yet."
+
+#### CSV exports *(Report)*
+| File | Rows | Columns |
+|---|---|---|
+| `<project>-comparison.csv` | One per item, then total rows | Item No., Description, Unit, Quantity, Estimate Unit Price ($), Estimate Amount ($), then `<Bidder> Unit Price ($)` and `<Bidder> Amount ($)` for each bidder. Total rows: Calculated Total ($), Submitted Total ($), Math Error ($), vs. Estimate (%), Rank |
+| `<project>-flags.csv` | One per flag | Bidder, Item No., Item, Flag Type, Value, Compared To, Difference (%), Message, Note |
+| `<project>-scores.csv` | One per bidder | Bidder, Adjusted Total ($), Schedule (days), Price Points, Schedule Points, Safety Points, Experience Points, Best Value, Completeness, Risk, Risk Breakdown, Awarded (Yes/No) |
+
+- Numbers are written as plain numbers, without `$` or commas, so Excel can calculate with them. The unit goes in the column header.
 
 ## File Formats
 **Request for bids sheet (CSV)**, one per bidder:
@@ -354,7 +425,7 @@ Example (validation case 4):
 
 **Project file (.json):** includes the app version, sheet design and its revision history (template IDs), bids, adjustments, scoring weights, the award and change orders.
 
-**Exports:** a comparison CSV with one row per item, columns for each bidder and the estimate, and a totals row. The summary report prints through the browser, including to PDF.
+**Exports:** see Outputs: CSV exports and Printed report.
 
 ## Rules and Assumptions
 - **Units:** US customary only. Unit list: LS, EA, LF, SF, SY, CY, TON, GAL, LB, HR, DAY, MO.

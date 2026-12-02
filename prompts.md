@@ -151,3 +151,9 @@ Entry format:
 - **Request:** Push and pull.
 - **Changes:** Pulled; already up to date. Nothing new to push except this log entry (the Processing update was pushed in entry 24).
 - **Result:** Worked. There's no app code yet, so the validation cases can't run.
+
+## 26 — 2026-12-02
+- **Entered by:** Parker Vannoy
+- **Request:** Work through the Outputs section, asking questions first. Then add the approved draft to the spec, commit, push, and pull again.
+- **Changes:** Asked four questions (answers: all four charts; a 1-page summary plus detail pages; a required reason for award plus optional flag notes; three CSV exports). Rewrote Outputs with import results, comparison table, flags list, scores, award, change order breakdown, a charts table, the printed report layout (letter, landscape, summary page plus 7 detail sections) and the CSV export columns. Added Reason for award and Flag note to Inputs, and pointed File Formats' Exports line to Outputs.
+- **Result:** Worked. Reran validation cases 1–4 with a script and all match ($127,500 / $128,100 / $134,600, a $1,000 math error, a tie at 846.15 TON, a $9,639 change order). Cases 5–7 need the app.
