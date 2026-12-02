@@ -85,3 +85,9 @@ Entry format:
 - **Request:** Pull the latest changes from GitHub and summarize what teammates changed since the last session.
 - **Changes:** Pulled and reviewed Parker Vannoy's prompt-log entry 9.
 - **Result:** Worked. The fast-forward succeeded. No application changes were included; spec application validations cannot run because the repository has no app implementation.
+
+## 13 — 2026-12-02
+- **Entered by:** Parker Vannoy
+- **Request:** Review spec.md as a whole (what the app does, missing sections, order), then add the missing sections with drafted content. The glossary should be a small tab button.
+- **Changes:** Restructured spec.md. Added Workflow, Platform and Data (plain HTML/CSS/JS, offline, .json project file + browser autosave), File Formats, Rules and Assumptions, Sources, Open Questions, and a Glossary button under Look and Feel. Renamed Calculations to Processing. Grouped Inputs, Processing and Outputs into Before bidding and After bidding. Moved Out of Scope up after Workflow.
+- **Result:** Worked. Rechecked validation cases 1–4 with a script: totals $127,500 / $128,100 / $134,600 against a $127,000 estimate, a $1,000 math error, the tie at 846.15 TON, and the $9,639 change order that brings the revised contract to $137,139. All match. Cases 5–6 need the app. Six open questions remain in the spec.

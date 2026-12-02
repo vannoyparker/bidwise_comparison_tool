@@ -3,9 +3,38 @@
 ## Purpose
 Help an estimator or project owner compare contractor bids, spot problems and see what could change which bidder is lowest. The user makes the final decision.
 
+## Workflow
+1. **Design the sheet:** name the project, then add the items, units, quantities and the engineer's estimate. Choose extra fields (schedule days, checklist items) and set a bid due date.
+2. **Send it:** download the request for bids sheet as a CSV and send it to contractors outside the app.
+3. **Bring bids in:** import each returned sheet (or type the bid in). Fix or reject any sheets that fail the checks.
+4. **Compare:** see totals, rankings, math errors and warning flags.
+5. **Adjust:** apply leveling and alternates, and try what-if quantities to see where the low bidder changes.
+6. **Score:** review the best-value, completeness and risk scores. The user picks the winner.
+7. **After award:** price change orders against the chosen bid, then print or export the report.
+
+## Out of Scope
+- Emailing sheets to contractors or collecting bids online
+- Reading sheets saved as PDF, scanned or photographed, or edited into a different layout
+- Logins or a database
+- Reading PDF bids
+- AI choosing the winner
+- Deciding whether a bid should be legally rejected
+- Multiple users editing at once
+- Tracking change order history
+
+## Platform and Data
+- Plain HTML, CSS and JavaScript. Opens from `index.html` in a current version of Chrome, Edge, Firefox or Safari.
+- Works offline, with no install, no server and no account. All data stays on the user's computer.
+- **Save project** downloads a `.json` project file with everything in it. **Open project** loads that file back in.
+- **Autosave:** after every change, the app saves to the browser's local storage. When reopened, it offers to restore the last session.
+- Any outside library (for example, for charts) is saved in the project folder, so the app still works offline.
+
 ## Inputs
+### Before bidding
 - Request for bids sheet design: the user chooses the items, units, quantities and extra fields (such as schedule days and checklist items), then names the project
 - Bid items: description, unit, quantity and engineer's estimate unit price
+
+### After bidding
 - Each bidder's unit prices and submitted total
 - CSV file import of returned bid sheets (or typed entry)
 - Leveling adjustments, alternates and quantity changes
@@ -13,8 +42,11 @@ Help an estimator or project owner compare contractor bids, spot problems and se
 - Schedule, safety score, experience score and scoring weights
 - Change order: quantity changes, new work costs, markup, bond rate, added days and daily cost
 
-## Calculations
+## Processing
+### Before bidding
 - **Bid sheet template:** build a fixed-layout sheet from the user's design, with locked item, unit and quantity columns and blank cells for contractors to fill in. Each sheet carries a template ID.
+
+### After bidding
 - **Sheet reading:** check that a returned sheet matches the template ID and layout. Reject a sheet that doesn't match, or flag the cells that don't, and say what to fix. Contractors can only enter prices, schedule days and checklist answers.
 - **Totals:** quantity x unit price for each item, added up and ranked from low to high
 - **Math errors:** compare submitted and calculated totals
@@ -28,7 +60,10 @@ Help an estimator or project owner compare contractor bids, spot problems and se
 - **Risk score (0-100):** based on math errors, missing items, unusual prices and difference from the estimate
 
 ## Outputs
+### Before bidding
 - Request for bids sheet, downloaded as a CSV (and optionally printable) to send to contractors, with instructions and a bid due date
+
+### After bidding
 - Import results showing which returned sheets were accepted, and any errors
 - Bid comparison table with totals and rankings
 - Warning flags with reasons
@@ -37,10 +72,39 @@ Help an estimator or project owner compare contractor bids, spot problems and se
 - Charts
 - Printable summary report and CSV export
 
+## File Formats
+**Request for bids sheet (CSV)**, one per bidder:
+- Header rows: Template ID, Project name, Bid due date, Instructions, and blanks for Bidder name and Date.
+- Item table columns: Item No. | Description | Unit | Quantity | Unit Price ($) | Amount ($). The first four are locked. The contractor fills in the last two.
+- A Total Bid ($) row, filled in by the contractor.
+- Extra field rows: Schedule (calendar days), then each checklist item answered Yes/No.
+- The engineer's estimate is **never** put on the sheet sent to contractors.
+
+**Template ID:** made up of the project short name, the date and a short check code calculated from the locked columns (for example `RFB-PAVING-20261202-7K3Q`). If an item, unit or quantity changes, the check code no longer matches, so the edit is caught even if the ID was copied.
+
+**Import rules:** the template ID and layout must match. Prices can include `$` and commas. A blank price counts as missing. Text in a price cell is an error. The import results name the file, row and column of every problem.
+
+**Project file (.json):** includes the app version, sheet design, bids, adjustments, scoring weights and change orders.
+
+**Exports:** a comparison CSV with one row per item, columns for each bidder and the estimate, and a totals row. The summary report prints through the browser, including to PDF.
+
+## Rules and Assumptions
+- **Units:** US customary only. Unit list: LS, EA, LF, SF, SY, CY, TON, GAL, LB, HR, DAY, MO.
+- **Money:** US dollars. Calculations run at full precision and are rounded only for display: unit prices to cents, totals to whole dollars, percentages to one decimal place.
+- **Labels:** every number shown has a unit, `$` or `%`.
+- **Blanks:** a blank price is missing. It is never treated as $0.
+- **Zero and negative:** a $0 price is allowed but flagged. Negative prices and quantities are rejected.
+- **Ties:** equal totals share a rank, and the next rank is skipped (1, 1, 3).
+- **Flags:** the 25% threshold is compared against both the engineer's estimate and the median bid price for that item.
+- **Weights:** best-value weights must add up to 100%. The defaults are 60/20/10/10.
+- **Scores:** for completeness, higher is better. For risk, higher is worse. Both are labeled that way on screen.
+- **Decisions:** the app never picks a winner and never says a bid must be legally rejected.
+
 ## Look and Feel
 - Clean, professional single-page web app
 - Tabs: Bid Sheet Designer, Bid Entry, Compare, Adjust, Scores, Change Orders and Report
 - Bid Sheet Designer is the first tab, with a live preview of the sheet
+- A small **Glossary** button in the header opens a side panel without leaving the current tab. Terms: bid item, lump sum (LS), unit price, amount (extended price), engineer's estimate, low bidder, leveling, alternate, unbalanced bid, bid bond, addenda, change order, markup.
 - Easy-to-read tables with labeled units and dollar amounts
 - Low bidder highlighted
 - Warnings shown with both color and text
@@ -65,12 +129,15 @@ Sample data (made up). Confirm the expected values by hand and add a trusted sou
 
 Also check that blank prices are flagged, negative bid prices and quantities are rejected, and tied bids share a rank.
 
-## Out of Scope
-- Emailing sheets to contractors or collecting bids online
-- Reading sheets saved as PDF, scanned or photographed, or edited into a different layout
-- Logins or a database
-- Reading PDF bids
-- AI choosing the winner
-- Deciding whether a bid should be legally rejected
-- Multiple users editing at once
-- Tracking change order history
+## Sources
+- *To be confirmed:* FHWA, *Guidelines on Preparing Engineer's Estimate, Bid Reviews and Evaluation* (2004), for unbalanced bid and bid review practice.
+- Course materials for CCE 220.
+- A hand-check spreadsheet of the validation cases, kept in the repo.
+
+## Open Questions
+1. How are price, schedule, safety and experience each turned into 0–100 before weighting for best value? This formula is missing.
+2. Which items, and how many points each, make up the completeness and risk scores?
+3. Can the user change the 25% thresholds?
+4. How big must a math error be before it's flagged? Proposed: $1 or more, to ignore rounding.
+5. Draw charts by hand or use a library?
+6. Which trusted source will confirm the validation numbers?
