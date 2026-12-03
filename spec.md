@@ -31,22 +31,25 @@ A decision aid, not a decision-maker. It does not pick the winner, decide whethe
 The tabs follow these steps from left to right. The user can go back to any earlier step, and later steps update to match.
 
 1. **Design the sheet** *(Bid Sheet Designer)*
-   - User: names the project, then adds items with descriptions, units and quantities, plus the engineer's estimate unit price for each. Chooses extra fields (schedule days, checklist items), writes instructions and sets a bid due date.
-   - App: shows a live preview of the sheet contractors will get. The estimate is never shown on it.
+   - User: names the project, then adds items with descriptions, units and quantities, plus the engineer's estimate unit price for each. Chooses contractor-facing extra fields (schedule days and checklist items), writes instructions and sets a bid due date. Owner-defined custom metadata stays project-only.
+   - App: shows a live preview of the sheet contractors will get. The estimate is never shown on it. Project-only custom metadata is not included in the CSV or its Template ID check code.
    - Done when: every item has a description, unit and quantity greater than 0.
 
 2. **Send the sheet** *(Bid Sheet Designer)*
    - User: downloads the request for bids sheet as a CSV, or prints it, and sends it to contractors by email, outside the app.
-   - App: stamps the sheet with its template ID and saves the design in the project.
-   - If an addendum changes an item, unit or quantity, the user edits the design and sends the new sheet. It gets a new template ID, and sheets returned on the old one are flagged.
+   - App: stamps the sheet with its template ID and saves the design and its UTC creation date in the project snapshot. Re-downloading the same revision retains its date and ID.
+   - If an addendum changes any immutable field in the contractor-facing sheet, including project name, bid due date, instructions, item number, description, unit, quantity or schedule/checklist definitions, the user edits the design and sends a new sheet. The new design gets a new template ID and a saved revision snapshot. Changes to project-only custom metadata do not change the contractor sheet or Template ID.
+   - Sheets returned on an older revision may be imported after validation against that revision's snapshot. They are flagged as outdated, and the user must review the differences and explicitly confirm before they are included in current comparisons.
 
 3. **Bring bids in** *(Bid Entry)*
    - User: saves each CSV that contractors email back, then imports it, or types a bid in by hand.
-   - App: checks imported sheets against the template ID and layout, and lists each one as accepted, flagged or rejected, with what to fix. Typed bids skip the template check, but still go through the price checks (blank, text and negative values).
-   - Done when: at least two bids are in. Rejected sheets can be fixed and imported again.
+   - App: checks imported sheets against the template ID, layout and saved revision snapshot, and lists each one as accepted, flagged or rejected, with what to fix. A known older revision is flagged and excluded from current comparisons until the user reviews its differences and explicitly confirms inclusion. A changed immutable field is rejected with the exact differences.
+   - For an older revision, items match automatically only when the item number, description, unit and quantity are unchanged. Changed, deleted or unmatched items are shown for manual review. Their old prices are retained as historical data but never mapped into current comparisons; a current item without an unchanged match has a missing price until the user enters a current-revision price.
+   - The app detects identical file contents for the same bidder and project and asks whether to replace the existing bid or keep both. Typed bids skip CSV layout checks but still go through price and quantity checks.
+   - Done when: at least two bids are eligible for comparison. Outdated bids do not count until reviewed and explicitly included. Rejected sheets can be fixed and imported again.
 
 4. **Compare** *(Compare)*
-   - App: calculates the totals and rankings, the difference from the estimate, math errors, warning flags and the unbalanced bid screen. The low bidder is highlighted.
+   - App: calculates totals and rankings, estimate and budget differences, math errors, warning flags and the unbalanced bid screen using eligible bids only. Outdated bids are excluded until explicitly included after review. For an included outdated bid, the original submitted total and current matched-items subtotal are displayed separately and are not used as a complete current-scope rank. Highlight only the lowest eligible, complete, comparable current-revision bid; highlight ties equally, and never highlight outdated or incomplete bids as low bidders.
    - User: reviews the flags and their reasons.
 
 5. **Adjust** *(Adjust)*
@@ -55,20 +58,20 @@ The tabs follow these steps from left to right. The user can go back to any earl
 
 6. **Score** *(Scores)*
    - User: enters the schedule, safety and experience inputs, and sets the weights if not using the defaults.
-   - App: shows the best-value, completeness and risk scores side by side with price.
+   - App: shows the best-value, completeness and risk scores side by side with price for eligible bids. A partial best-value score uses only valid factors with their weights renormalized to 100%, identifies omitted factors, and is not ranked or used for award comparisons. Outdated bids are excluded until explicitly included after review.
 
 7. **Record the award** *(Scores)*
    - User: marks the chosen bidder as awarded. The app never picks one.
-   - App: saves the choice and the date in the project and shows them on the report. The chosen bidder doesn't have to be the low bidder or the top scorer.
+   - App: offers only eligible bidders for selection, saves the choice and date in the project and shows them on the report. The chosen bidder doesn't have to be the low bidder or the top scorer; a partial best-value score is not used as an award comparison.
 
 8. **After award** *(Change Orders, Report)*
-   - User: prices change orders against the awarded bid, then prints or exports the report.
-   - App: uses the awarded bidder's unit prices and shows the revised contract total.
+   - User: prices change orders against an eligible awarded bid, then prints or exports the report.
+   - App: uses the awarded bidder's eligible unit prices and shows the revised contract total. An outdated bid cannot be selected for an award or used for a change order until reviewed and explicitly included.
    - Change orders often come weeks later. The user saves the project file and opens it again when needed.
 
 **At any step:** Save project downloads the `.json` file, and the browser autosaves. The Report tab can print whatever is done so far.
 
-**Shortcut:** Load sample data fills in steps 1–3 with the validation data, for demos and testing.
+**Shortcut:** Load demonstration data opens a clearly labeled, isolated demo workspace using the validation data. It does not merge with or overwrite a real project or its autosave. The demo can be reset or cleared independently, and returning to the real project preserves its information.
 
 ## Out of Scope
 These are things the app does not do. Where the user still has to do something, it says what happens instead.
@@ -136,7 +139,7 @@ tests/run.js          runs the cases in Node: node tests/run.js
 - The two latest versions of Chrome, Edge, Firefox and Safari, including Safari on iPad.
 - **Laptop/desktop:** designed for screens 1280 px wide and up.
 - **Tablet:** works in landscape at 1024 px and up. Buttons and inputs are at least 44 px tall for touch. Wide tables scroll sideways with the item column pinned.
-- Phones and portrait tablets will open the app but aren't designed for. A note suggests turning the tablet sideways or using a laptop.
+- The layout responds to available screen width. Phones and portrait tablets can open it but are not the primary design target; wide tables scroll horizontally, and a note suggests landscape orientation or a laptop for comparison work.
 
 ### Privacy and offline use
 - The app makes no network requests. Chart.js and every other file come from the project folder.
@@ -144,16 +147,17 @@ tests/run.js          runs the cases in Node: node tests/run.js
 
 ### Saving and opening projects
 - **Save project:** downloads `<project-name>-<YYYY-MM-DD>.json`. This file is the real backup and the way to share work with a teammate.
-- **Open project:** pick a `.json` file. The app checks that it's a project file. A file from a newer app version opens with a warning. Anything else is refused with a message.
-- **Autosave:** about 1 second after each change, the current project is saved in the browser's local storage. Only the most recent project is kept. On the next visit, the app asks "Restore your last session from \<date, time\>?"
+- **Saved contents:** include app, schema and calculation-rules versions; full historical template snapshots, including each revision's UTC creation date; bids and import metadata, including source-content fingerprints, outdated-review decisions and per-item match status; all calculation inputs and settings; award reason and flag notes; partial-score status and omitted factors; separate outdated-bid original submitted, reconstructed original-revision, current matched-items and complete current-scope totals; and historical calculation results.
+- **Open project:** pick a `.json` file. The app validates it before opening. A file from a newer app version opens with a warning and displays its saved historical results. Recalculation with newer rules is a separate action that preserves the historical results. Anything else is refused with a message.
+- **Autosave:** about 1 second after each change, the current real project, including its historical calculation results, is saved in the browser's local storage. The real-project autosave is kept separately from the isolated demonstration workspace; loading, editing, resetting or clearing demo data never replaces or mixes with real-project data. The demo can be reopened or reset separately. On the next visit, the app asks "Restore your last real session from \<date, time\>?"
 - **Limits to know:**
   - The local-file copy and the GitHub Pages copy keep separate autosaves.
-  - Clearing browser data deletes the autosave.
+  - Clearing browser data deletes both the real-project and demonstration-workspace autosaves.
   - Before the tab closes with changes that haven't been saved to a file, the app warns the user.
 - **Size:** a 50-item, 10-bidder project is well under 1 MB, far below the browser's storage limit (about 5 MB).
 
 ### Testing
-- `tests/cases.js` holds validation cases 1–7 and the extra checks (blank prices, negative values, ties).
+- `tests/cases.js` holds the validation cases and the extra checks (blank prices, negative values, ties, canonical Template ID serialization and UTC revision dates, outdated-item matching and total separation, partial-score handling, and award/change-order eligibility).
 - **Browser:** open `tests/tests.html` to see pass/fail for every case. Nothing to install.
 - **Terminal:** `node tests/run.js` runs the same cases (Node 18 or newer). It exits with an error if any case fails.
 - Per AGENTS.md, the tests are rerun after every change, and failing work is not pushed.
@@ -163,27 +167,28 @@ tests/run.js          runs the cases in Node: node tests/run.js
 - Currency: USD only, using the money precision in `Rules and Assumptions`.
 - Project name: text field, 1-100 characters, no default.
 - Bid due date: calendar picker, no default.
+- Template revision creation date: system-generated UTC calendar date when that revision is first created, saved in its snapshot, and not editable. Re-downloading the same revision does not change it.
 - Instructions to contractors: multiline text field, no default.
 - Item description: text field, 1-100 characters, no default.
-- Unit: dropdown using the US-customary unit list in `Rules and Assumptions`; no default. Quantity precision for each unit still needs to be defined.
-- Quantity: number box, 0 or greater, blank until entered; allow decimals when supported by the selected unit. Zero is allowed in Inputs, although the Workflow's sheet-design completion condition requires quantities greater than 0; reconcile this mismatch.
+- Unit: dropdown using the US-customary unit list in `Rules and Assumptions`; no default. LS, EA and DAY quantities are whole numbers; LF, SF, SY, CY, TON, GAL, LB, HR and MO quantities allow up to two decimal places.
+- Quantity: number box, greater than 0, blank until entered. Reject zero and negative bid-item quantities. Allow only the precision defined for the selected unit.
 - Engineer's estimate unit price: nonnegative amount in USD, number box, blank until entered, with no product-defined upper limit. Reject negative prices.
-- Extra fields: owner-defined metadata, with a 1-100 character label and a type selected from text, number, Yes/No, or date. Default type is text; values start blank. Use a matching text field, number box, dropdown, or date picker. Numeric custom fields may have a per-field minimum and maximum; otherwise, use supported numeric precision. Contractors cannot edit custom fields under the existing sheet-reading rule.
+- Extra fields: owner-defined, project-only metadata, with a 1-100 character label and a type selected from text, number, Yes/No, or date. Default type is text; values start blank. Use a matching text field, number box, dropdown, or date picker. Numeric custom fields may have a per-field minimum and maximum; otherwise, use supported numeric precision. These fields are saved in the project file but do not appear in contractor CSVs or affect Template IDs. Contractor-facing extra fields are the schedule and checklist fields defined in the bid-sheet design.
 - Approved project budget: separate from the engineer's estimate; nonnegative total in USD, number box, blank until entered, with no product-defined upper limit.
 
 ### After bidding
 - Bidder count: integer number box, minimum 1 with no fixed upper limit; start with 3 bidders. Each bidder has a name in a 1-100 character text field, blank until entered.
-- Each bidder's unit prices and submitted total: nonnegative amounts in USD, number boxes, blank until entered; no product-defined upper limit. Reject negative prices; allow and flag a $0 bid price as specified in `Rules and Assumptions`.
+- Each bidder's unit prices and submitted total: nonnegative amounts in USD, number boxes, blank until entered; no product-defined upper limit. Reject negative values entered by hand. For imported CSVs, flag negative prices, treat them as missing until corrected, and allow and flag a $0 bid price as specified in `Rules and Assumptions`.
 - CSV file import: choose a returned CSV with a file picker; no file is selected by default. Typed entry is also available.
 - Leveling adjustment: signed amount by bidder and bid item, number box, default $0, with no product-defined upper limit.
 - Alternates: description, unit, quantity, estimate and bidder prices use the bid-item fields above. Choose whether to include each alternate with an Include/Exclude dropdown, default Exclude.
-- Quantity changes: signed change to an item's quantity, number box, default 0, with unit-appropriate decimals. The resulting quantity must not be negative.
+- Quantity changes: signed change to an item's quantity, number box, default 0, with unit-appropriate decimals. The resulting quantity must not be negative. Items reduced to zero remain in the project for historical reference.
 - Checklist: signature, bid bond, addenda and qualifications each have a Yes/No dropdown and an optional comments text field. Leave each answer blank until entered.
 - Schedule: proposed duration in calendar days, integer number box from 0 to 3,650, blank until entered.
 - Safety and experience: number boxes from 0 to 100 points, blank until entered.
 - Flag threshold: number box from 5% to 50%, default 25%.
 - Scoring weights: editable number boxes from 0% to 100%, defaulting to price 60%, schedule 20%, safety 10% and experience 10%. The weights must total 100%.
-- Awarded bidder: dropdown containing the bidders already entered; no default. Leave blank until the user selects one; it may remain blank if the project has not been awarded.
+- Awarded bidder: dropdown containing eligible bidders only (current-revision bids and older-revision bids reviewed and explicitly included); no default. Leave blank until the user selects one; it may remain blank if the project has not been awarded. If a previously awarded bid later becomes outdated, preserve and display the award record but mark it ineligible and block change-order pricing until review and explicit inclusion.
 - Award date: calendar picker with no default. Leave blank until the contract is awarded; it may remain blank if the project has not been awarded.
 - Reason for award: multiline text field, 1–1,000 characters, required when an awarded bidder is selected.
 - Flag note: optional text field, up to 500 characters, one per flag.
@@ -199,28 +204,33 @@ In the formulas below, *T* is the flag threshold (default 25%, adjustable from 5
 ### Before bidding
 
 #### Bid sheet template
-- Builds the request for bids sheet from the design, in the layout set out in File Formats: header rows, item rows, a Total Bid ($) row, then the extra field rows.
-- Item No., Description, Unit and Quantity are locked. Unit Price ($), Amount ($), Total Bid ($), schedule days and checklist answers are left blank for the contractor.
-- **Template ID:** `RFB-<SHORT NAME>-<YYYYMMDD>-<check code>`. The 4-character check code is calculated from every item's number, description, unit and quantity, in order. The same design always gives the same code, and any change to those columns gives a new one.
-- **Revisions:** after an addendum, the revised design gets a new template ID. Earlier IDs are kept in the project's revision history.
+- Builds the request for bids sheet in the fixed-width `Record Type` layout in File Formats. Immutable project and item fields are locked by import validation, not by CSV cell protection. Unit Price, Total Bid, schedule and checklist responses are contractor-entry fields. Amount is optional; the app calculates it and checks a contractor-entered Amount when present.
+- **Template ID:** `RFB-<SHORT NAME>-<YYYYMMDD>-<12-CHARACTER CHECK CODE>`. The check code is the first 12 uppercase hexadecimal characters of SHA-256 over the deterministic serialization defined in File Formats. Project-only custom metadata is excluded. Identical exact field values always produce the same check code. Because a 12-character prefix can theoretically collide, the code is only a consistency check; validating immutable fields against the saved snapshot is authoritative.
+- **Revision date:** `YYYYMMDD` is the UTC calendar date when that template revision is first created. Save it in the revision snapshot. Re-downloading that revision retains its original date and Template ID. A change to immutable template content creates a new revision whose date is its UTC creation date; two revisions created on the same UTC day may share the date component. The bid due date is separate and remains part of the check-code inputs.
+- **Revisions:** any change to an immutable contractor-facing project or item field creates a new Template ID and full saved snapshot. Changes to project-only custom metadata do not create a template revision. Keep historical snapshots so returned sheets can be checked against the revision they used.
 
 ### After bidding
 
 #### Sheet reading
 Each imported CSV goes through these checks in order:
-1. **Read the file:** standard CSV with commas and quoted text. A CSV saved from Excel is fine.
+1. **Read the file:** follow File Formats' UTF-8, comma-delimited, quoted CSV rules. A CSV saved from Excel is fine if it retains the required layout.
 2. **Template ID:**
    - Missing or unknown ID: **rejected**.
-   - An ID from an earlier revision: **flagged** as "This sheet is from an earlier revision (addendum)."
-3. **Layout:** the columns, the item rows and the extra field rows must match the design. A missing or extra column or row is **rejected**.
-4. **Locked cells:** Item No., Description, Unit and Quantity must match the design, ignoring extra spaces. A changed locked cell is **rejected**, because the bid would be for different work.
-5. **Contractor cells:**
-   - Prices can include `$`, commas and spaces.
-   - Blank: missing.
-   - Text, or a negative number (including one in parentheses): **flagged**, and the cell is treated as missing.
-6. **Bidder name:**
+   - An ID from a known earlier revision: validate against that revision's snapshot, then **flag** it as outdated and show its differences from the current revision. Do not include it in current comparisons until the user reviews the differences and explicitly confirms inclusion.
+3. **Layout:** the eight columns, record types, rows, item order and extra-field rows must match the saved revision. A missing, extra or duplicate column or row is **rejected**.
+4. **Immutable cells:** Template ID, contractor-facing project information, item number, description, unit, quantity and schedule/checklist definitions must match the saved snapshot exactly. Do not ignore spaces or case. Reject any difference and show expected and received values with the file, row, column and field location. Project-only custom metadata is not part of the CSV or comparison. For formula-safe exported text, accept only the expected safe representation or the unchanged canonical value.
+5. **Older-revision item matching:** after the old sheet passes validation against its own snapshot, compare each historical item to the current design by exact item number. Treat it as a match only when description, unit and quantity also exactly match. A same-number item with changed immutable fields, a deleted historical item, or a current item without a historical match is flagged for manual review. Never map an old price to a different or changed current item. After explicit review and inclusion of the outdated bid, only unchanged matched prices enter current comparisons; unmatched current items remain missing and make the bid incomplete under the usual rules. Changed or deleted historical rows remain historical-only; their preserved prices may be used to reconstruct the original-revision total, never current comparisons.
+6. **Contractor cells:**
+   - Prices may include `$`, grouping commas and spaces; the decimal separator is a period.
+   - Blank Unit Price: missing; keep the bid incomplete and do not treat it as zero.
+   - Text or a negative price: **flagged**, treated as missing, and requires correction before it counts as valid.
+   - Amount is optional. If supplied, compare it with quantity × Unit Price.
+   - A missing Total Bid is flagged. If supplied, compare it with the calculated total.
+   - Bid-item quantities must be greater than zero and conform to the unit precision in File Formats.
+7. **Bidder name:**
    - Blank: flagged, and the user is asked to type it.
    - Same name as a bid already imported: the user chooses to replace that bid or keep both.
+8. **Repeated import:** if the file contents are identical and the bidder and project match an existing import, warn the user and require confirmation to replace the existing bid or keep both.
 
 | Result | Meaning |
 |---|---|
@@ -228,54 +238,57 @@ Each imported CSV goes through these checks in order:
 | **Flagged** | Imported, with the problem cells marked |
 | **Rejected** | Not imported |
 
-Every problem lists the file, row, column, what's wrong and how to fix it. Typed-in bids skip steps 1–4.
+Every problem lists the file, row, column, what's wrong and how to fix it. Typed-in bids skip steps 1–4. Changed immutable fields and layout errors are rejected. Price errors are flagged and treated as missing until corrected. A valid older-revision bid is imported as outdated but excluded from current comparisons until the user reviews and explicitly confirms it.
 
 #### Totals and ranking
 - **Item amount** = quantity × unit price, calculated by the app.
-- **Calculated total** = the sum of the item amounts for the base bid. Alternates are added only when included (see Leveling, alternates and what-if).
-- Rankings use the calculated total, never the submitted total.
+- **Current-scope calculated total** = the sum of current-scope item amounts for the base bid. For an explicitly included outdated bid, only unchanged matched item prices may contribute; unmatched current items remain missing until current-revision prices are entered and make the bid incomplete. Alternates are added only when included (see Leveling, alternates and what-if).
+- **Outdated-bid totals:** preserve the contractor's original submitted total unchanged. Separately show the current matched-items subtotal, computed only from unchanged matched items. These represent different scopes: do not compare their difference as a math error or use either figure as a complete current-scope rank. A current-scope rank requires a separate complete current-scope calculation; incomplete bids remain unranked.
+- **Original-revision total check:** when checking an outdated bid's submitted total, compare it only with a reconstructed total for that bid's original revision and its original item scope. If that total cannot be reconstructed, show N/A with an explanation. Never compare the original submitted total with the current matched-items subtotal.
+- Only eligible bids are candidates for current outputs. Item-level calculations use valid current or unchanged matched data; total-based rankings, comparisons, score factors and charts require complete current-scope values. A bid is eligible if it uses the current revision, or if it is an older known revision that the user has reviewed and explicitly included. Rejected bids and unreviewed outdated bids are excluded.
+- Rankings use only a complete current-scope calculated total, never a submitted total or the current matched-items subtotal.
 - **Ranking:** bids are ranked from lowest to highest. Totals within half a cent of each other tie and share a rank, and the next rank is skipped (1, 1, 3).
 - **Incomplete bids:** a bid with any missing price is labeled "Incomplete: total leaves out N items." It is listed below the complete bids and not ranked, because its total is too low.
 
 #### Math errors
 - **Item level:** if the contractor filled in an Amount, the app compares it with quantity × unit price. A difference of $1.00 or more is flagged. The app uses the unit price, and the flag shows both numbers so the user can decide.
-- **Total level:** the submitted Total Bid ($) is compared with the calculated total. A difference of $1.00 or more is flagged with the amount and direction, for example "Submitted $133,600 is $1,000 less than the calculated $134,600."
+- **Total level:** for a current-revision bid, compare the submitted Total Bid ($) with its current-scope calculated total. For an outdated bid, compare the original submitted total only with the reconstructed total for its original revision. A difference of $1.00 or more is flagged with the amount and direction, for example "Submitted $133,600 is $1,000 less than the calculated $134,600." Never flag the difference between an outdated bid's original submitted total and current matched-items subtotal as a math error.
 - Differences under $1.00 are treated as rounding.
 - A blank submitted total is flagged as missing, not as a math error.
 
 #### Estimate comparison
-- **Per bid:** difference = calculated total − estimate total, shown in $ and as % of the estimate total, to 1 decimal place, with "above" or "below".
-- **Per item:** the same comparison using the unit prices.
+- **Per bid:** for current-revision bids and outdated bids with a complete current-scope total, difference = current-scope calculated total − current estimate total, shown in dollars and, when the estimate total is nonzero, as a percentage of the estimate total to 1 decimal place, with "above" or "below". If an outdated bid has no complete current-scope total, show N/A and explain why; do not compare the current matched-items subtotal or original submitted total with the current estimate.
+- **Per item:** the same comparison using unit prices. If the estimate unit price is zero or missing, show N/A for the percentage and explain why; show a dollar difference only when both prices are present.
 - An item with no estimate price is left out of the estimate total, and a note says so.
-- **Budget:** if an approved project budget is entered, each bid is also shown $ and % over or under that budget.
+- **Budget:** if an approved project budget is entered, each current-revision bid and each outdated bid with a complete current-scope total is also shown in dollars and, when the budget is nonzero, as a percentage over or under that budget. If an outdated bid has no complete current-scope total, show N/A and explain why; do not compare either historical total or its matched-items subtotal with the budget. If the budget is zero, show N/A for the percentage and explain why. If no budget is entered, do not calculate the comparison and show N/A for its percentage.
 
 #### Flags
-Each item in each bid is checked:
+Each item in each eligible bid is checked:
 
 | Flag | Rule | Example message |
 |---|---|---|
 | Missing price | Unit price blank, or treated as missing | "Asphalt paving: no unit price" |
 | Zero price | Unit price is $0.00 | "Mobilization: $0.00 LS. Confirm with bidder." |
-| Far from the estimate | \|price − estimate\| ÷ estimate is more than *T* | "Excavation: $17.00/CY is 41.7% above the estimate of $12.00/CY" |
-| Far from the other bids | \|price − median\| ÷ median is more than *T* | "Mobilization: $9,000.00 LS is 59.1% below the median bid of $22,000.00" |
+| Far from the estimate | \|price − estimate\| ÷ estimate is more than *T*; skip if the estimate is zero or missing and explain why | "Excavation: $17.00/CY is 41.7% above the estimate of $12.00/CY" |
+| Far from the other bids | \|price − median\| ÷ median is more than *T*; skip if the median is zero or missing and explain why | "Mobilization: $9,000.00 LS is 59.1% below the median bid of $22,000.00" |
 
-- **Median:** the median of every bidder's unit price for that item, this bidder included. It is used only when at least 3 bidders priced the item. Otherwise the check is skipped and a note says why.
+- **Median:** the median of every eligible bidder's valid unit price for that item, this bidder included. Include $0 prices; exclude missing or invalid prices. Use the median only when at least 3 eligible bidders priced the item. Otherwise skip the check and explain why. If the resulting median is zero, skip the percentage comparison and explain why.
 - An item with no estimate price skips the estimate check.
 
 #### Unbalanced bid screen
-- A bid is flagged "Possibly unbalanced" if it has at least one item more than *T* above the estimate **and** at least one item more than *T* below it.
+- A bid is flagged "Possibly unbalanced" if it has at least one item more than *T* above the estimate **and** at least one item more than *T* below it, using only items with a nonzero estimate. Skip and explain estimate comparisons where the estimate is zero or missing.
 - The flag lists the high and low items with their percentages.
 - This is a math screen only. It does not decide whether a bid is materially unbalanced. The user does.
 
 #### Leveling, alternates and what-if
 - **Leveling:** the signed $ adjustment the user enters for a bidder's item is added to that item's amount.
 - **Alternates:** each alternate's amount (quantity × the bidder's alternate unit price) is added only when that alternate is set to Include.
-- **Adjusted total** = calculated total + leveling adjustments + included alternates. Original and adjusted totals and ranks are shown side by side. Clearing all adjustments returns to the original bids.
-- **What-if quantities:** the user changes one or more item quantities, and every total and rank updates right away. Original quantities are kept.
-- **Low bidder crossover:** for a chosen item, the app finds every quantity from 0 up where the low bidder changes.
+- **Adjusted total** = current-scope calculated total + leveling adjustments + included alternates. Original and adjusted totals and ranks are shown side by side only when a complete current-scope total is available. Clearing all adjustments returns to the original bids.
+- **What-if quantities:** the user changes one or more item quantities, and every total and rank updates right away. Original quantities are kept. A what-if scenario may test quantity 0; this does not make zero an acceptable base bid-item quantity.
+- **Low bidder crossover:** for a chosen item, the app finds every quantity from 0 up where the low bidder changes, using only eligible bids with complete current-scope prices. Incomplete bids and outdated matched-items subtotals are not treated as complete totals.
   - For each pair of bidders A and B: *q* = (B's total without the item − A's total without the item) ÷ (A's unit price − B's unit price).
   - It lists the quantities, in order, where the lowest total switches, rounded to 2 decimals, with the unit. Example: "Asphalt paving: Alpha is lowest up to 846.15 TON, Bravo above that."
-  - If the bidders' unit prices for the item are equal, there is no crossover for that pair.
+  - If either bidder's unit price is missing, skip that pair and explain why. If their unit prices are equal, there is no crossover for that pair; never divide by zero.
 
 #### Best-value score (0–100, higher is better)
 Each factor is first turned into 0–100 points, then weighted:
@@ -287,14 +300,18 @@ Each factor is first turned into 0–100 points, then weighted:
 | Safety | The 0–100 score the user entered | 10% |
 | Experience | The 0–100 score the user entered | 10% |
 
-- **Best value** = sum of weight × points, shown to 1 decimal place, with each factor's points shown beside it.
-- A blank schedule, safety or experience value scores 0 points for that factor and is flagged. A schedule of 0 days can't be scored and is flagged.
-- The lowest adjusted total and shortest schedule come from complete bids only. Incomplete bids are scored but labeled "Incomplete."
+- **Complete best-value score** = sum of (factor weight × factor points) ÷ 100 when every factor is valid and weights total 100%. **Partial best-value score** = sum of (valid factor weight × factor points) ÷ sum of valid factor weights. This renormalizes valid weights to 100%. Show the score to 1 decimal place, label it **Partial**, and identify every omitted factor. If no factors are valid, or the valid factors' weights sum to zero, show N/A rather than divide by zero. A partial score is not ranked and is not used for award comparisons.
+- A blank schedule, safety or experience value is missing, not zero; show N/A for that factor and flag it. A schedule of 0 days also cannot be scored and is flagged. If the lowest adjusted total or shortest schedule is zero or missing, show N/A for that percentage factor and explain why. Never divide by zero.
+- If a factor is N/A, do not substitute zero for it; omit it and renormalize the remaining valid factor weights as defined above.
+- The lowest adjusted total and shortest schedule come from eligible complete bids only. Incomplete bids are identified; any score based on incomplete information is labeled "Partial." Outdated bids are not scored for current comparisons until explicitly included after review.
+- Incomplete bids remain unranked. Best-value scores and their factors must remain within 0–100. Do not present an out-of-range calculation as a valid score.
+- The Scores screen shows eligible bids only. The scores CSV retains one row per imported bidder; for an unreviewed outdated bid, it includes source/import status fields and leaves current-comparison totals, schedule inputs and score fields blank.
 
 #### Completeness score (0–100, higher is better)
 - **Completeness** = 70 × (items priced ÷ total items) + 30 × (checklist items answered Yes ÷ total checklist items), rounded to a whole number.
 - A $0.00 price counts as priced. A blank checklist answer counts as not Yes.
 - If the design has no checklist items, the full 100 points come from items priced.
+- If there are no bid items, the completeness score is N/A with an explanation; do not divide by zero.
 
 #### Risk score (0–100, higher is worse)
 Points are added for each problem, up to 100:
@@ -305,12 +322,12 @@ Points are added for each problem, up to 100:
 | Missing price | 10 each, up to 30 |
 | Item flagged as far from the estimate or the other bids (counted once per item) | 5 each, up to 20 |
 | Possibly unbalanced | 15 |
-| Calculated total more than 10% above or below the estimate total | 10 |
+| Complete current-scope calculated total more than 10% above or below the estimate total | 10 |
 
-The breakdown is shown with the score, so the user can see where every point came from.
+If the estimate total is zero or missing, skip the percentage-based total comparison and explain why. For an outdated bid without a complete current-scope total, skip this risk factor and explain why. The breakdown is shown with the score, so the user can see where every point came from.
 
 #### Change order cost
-Priced against the awarded bid. Until a bidder is awarded, the Change Orders tab asks the user to record the award first.
+Priced against the eligible awarded bid. An outdated bid cannot be selected for award or used as a change-order source until the user reviews its differences and explicitly includes it. If an awarded bid later becomes outdated, preserve the award record but disable change-order pricing until that review and inclusion are complete. Until an eligible bidder is awarded, the Change Orders tab asks the user to record the award first.
 
 | Part | Formula |
 |---|---|
@@ -329,8 +346,12 @@ Example (validation case 4):
 - Subtotal: $9,450. Bond: 2% × $9,450 = $189
 - Change order total: **$9,639**. Revised contract: $127,500 + $9,639 = **$137,139**
 
+#### Calculation history
+- Save each calculation result with its calculation-rules version, inputs and settings, and resulting totals, flags, rankings and scores.
+- When a project opens in a newer app, show its saved historical results. Recalculation with newer rules is a separate user action and creates a new result without replacing the historical one.
+
 ## Outputs
-Every number shown or exported carries its unit, `$` or `%` (see Rules and Assumptions).
+Every displayed number carries an appropriate unit or label: dollars, percentages, physical units, ranks, scores or counts (see Rules and Assumptions).
 
 ### Before bidding
 - **Request for bids sheet** *(Bid Sheet Designer)*: a CSV download named `<project>-RFB-<template ID>.csv`, laid out as in File Formats. **Print sheet** prints the same sheet on letter-size paper. The engineer's estimate is never included.
@@ -339,16 +360,19 @@ Every number shown or exported carries its unit, `$` or `%` (see Rules and Assum
 
 #### Import results *(Bid Entry)*
 - Summary line, for example "3 accepted, 1 flagged, 1 rejected."
-- Table: File | Bidder | Result (Accepted, Flagged or Rejected) | Problems (row, column, what's wrong, how to fix it).
+- Table: File | Bidder | Source Template ID/revision | Result (Accepted, Flagged or Rejected) | Outdated review status | Item match status | Problems (row, column, what's wrong, how to fix it).
+- Outdated bids show project and item differences from the current revision, including changed, deleted and unmatched items, and remain excluded from comparisons until the user reviews and explicitly confirms inclusion. After inclusion, show the original submitted total and current matched-items subtotal as separate amounts with a note that they represent different scopes. Identical file contents for the same bidder and project trigger a replace-or-keep-both confirmation.
 
 #### Bid comparison table *(Compare)*
-- **One row per item:** Item No., Description, Unit, Quantity, then Estimate Unit Price ($/unit) and Amount ($), then each bidder's Unit Price ($/unit) and Amount ($).
-- **Footer rows:** Calculated Total ($), Submitted Total ($), Math Error ($), vs. Estimate (% above or below) and Rank.
+- **One row per current item:** Item No., Description, Unit, Quantity, estimate unit price and amount, then each eligible bidder's Item Match Status, Unit Price, submitted Amount when supplied, calculated Amount and item flags. For an included outdated bid, only unchanged matched item prices appear; changed or unmatched historical prices remain excluded and current items without a match are missing prices.
+- Percentage fields with zero or missing comparison values display N/A, never zero. Show why a comparison was skipped in the relevant status note or report detail.
+- **Footer rows:** For current-revision bids, show Submitted Total ($), Current-Scope Calculated Total ($), Math Error ($), leveling total, included-alternates total, adjusted total, differences from estimate and budget, Rank and Rank Status. For outdated bids, show Original Submitted Total ($), Reconstructed Original-Revision Total ($) when available, Current Matched-Items Subtotal ($), and a separate Current-Scope Calculated Total ($) only when complete current-scope prices are available. Explain the different scopes. Never flag the difference between original submitted total and matched-items subtotal as a math error; do not rank either figure. If no complete current-scope total exists, show N/A for Rank with an explanation.
 - **Highlighting:**
-  - The low bidder's column is highlighted.
+  - Highlight the lowest eligible, complete, comparable current-revision bid; highlight tied low bids equally. Never highlight outdated or incomplete bids as low bidders.
   - Flagged cells get a color **and** an icon. Hovering over or tapping a cell shows the flag message.
   - Incomplete bids sit on the right and are labeled "Incomplete."
-- **Adjust tab:** original and adjusted totals and ranks side by side, plus the low bidder crossover list.
+- **Adjust tab:** original and adjusted current-scope totals and ranks side by side when complete, plus the low bidder crossover list. For outdated bids, keep the original submitted total and matched-items subtotal separate and do not rank either figure.
+- Percentage comparisons that cannot be calculated show N/A, with an explanation in the related status detail or report; never show them as zero.
 
 #### Warning flags list *(Compare)*
 - One line per flag: Bidder | Item | Flag type | Message | Note.
@@ -356,28 +380,33 @@ Every number shown or exported carries its unit, `$` or `%` (see Rules and Assum
 - The user can add an optional note to any flag, for example "Called bidder, price confirmed." Notes print on the report.
 
 #### Scores *(Scores)*
-- One row per bidder:
+- One row per eligible bidder:
   - Price, schedule, safety and experience points, and the best-value score
   - Completeness score
   - Risk score, with its breakdown
+- Scores based on incomplete information are labeled "Partial" and list omitted factors. Partial best-value scores are not ranked or used for award comparisons; factors that cannot be calculated display N/A, not zero. Incomplete bids remain unranked.
+- Outdated bids are excluded from these scores until explicitly included after review.
 - Column labels say "higher is better" or "higher is worse."
 - The weights and the flag threshold in use are shown above the table.
 
 #### Award *(Scores)*
 - Shows the awarded bidder, the award date and the **reason for award**. The reason is required when marking the award.
+- Only eligible bidders can be selected. A current-revision bid retains the existing award eligibility rules; an outdated bid must be reviewed and explicitly included first.
+- A partial best-value score is informational only and is not used to compare award candidates; the user still makes and records the award decision.
 - If the awarded bidder is not the low bidder or the top best-value score, a plain note says so, for example "Awarded bidder is ranked 2 on price." It is a fact, not a warning.
 
 #### Change order breakdown *(Change Orders)*
-- A table with each part: quantity changes, new work with markup, time, subtotal, bond and the change order total.
-- Below it: original contract ($), change order ($), revised contract ($), and the change as % of the original contract.
+- A table with each part: quantity changes, new work with markup, time, subtotal, bond and the change order total. Quantity changes use only an eligible awarded unit price; if an item has no unchanged matched price, require a current-revision price before calculating that change.
+- Show the awarded bidder, source template revision and eligibility/review status. Disable pricing when the recorded award is an outdated bid that has not been reviewed and explicitly included.
+- Below it: original contract ($), change order ($), revised contract ($), and the change as % of the original contract. If the original contract is zero or missing, show N/A for the percentage and explain why.
 
 #### Charts
 | Chart | Tab | Shows |
 |---|---|---|
-| Bid totals vs. estimate | Compare | A bar for each bidder's adjusted total ($), with lines at the estimate total and the budget (if entered). The low bidder is in the highlight color. |
-| Item % from estimate | Compare | A grid of items × bidders, each cell colored by % above or below the estimate. Cells over the threshold are outlined and labeled with their %. |
-| What-if crossover | Adjust | Each bidder's total ($) as one item's quantity changes, with crossover points marked and labeled (for example "846.15 TON"). |
-| Best-value breakdown | Scores | A stacked bar per bidder showing points from price, schedule, safety and experience. |
+| Bid totals vs. estimate | Compare | A bar for each eligible bidder with a complete current-scope adjusted total ($), with lines at the estimate total and the budget (if entered). Outdated bids without a complete current-scope total show N/A rather than a matched-items subtotal. Use the low-bid highlight only for the lowest eligible, complete, comparable current-revision bid; highlight ties equally and never highlight outdated or incomplete bids as low bidders. |
+| Item % from estimate | Compare | A grid of items × eligible bidders, each cell colored by % above or below the estimate. Cells with a zero or missing estimate show N/A and why; cells over the threshold are outlined and labeled with their %. |
+| What-if crossover | Adjust | Each eligible bidder with complete current-scope prices as one item's quantity changes, with crossover points marked and labeled (for example "846.15 TON"). Incomplete bids and outdated matched-items subtotals are excluded. |
+| Best-value breakdown | Scores | A stacked bar per eligible bidder with a complete score, showing points from price, schedule, safety and experience. Partial scores appear in the score table and report with omitted factors, not as comparable chart totals. |
 
 - Every chart has a title, axis labels with units, a legend and value labels.
 - Color is never the only signal: each chart also uses labels or patterns.
@@ -387,71 +416,182 @@ Every number shown or exported carries its unit, `$` or `%` (see Rules and Assum
 - **Paper:** letter size, landscape, 0.5 in margins.
 - **On every page:** a header with the project name, template ID and print date. A footer with "Page X of Y" and "The award decision was made by the user, not the app."
 - **Page 1 — Summary:**
-  - The project, bid due date, estimate total, budget and number of bids.
-  - One row per bidder: adjusted total ($), vs. estimate (%), rank, best value, completeness, risk and flag count.
+  - The project, bid due date, estimate total, budget, number of eligible bids and number of outdated bids still excluded.
+  - One row per eligible bidder: adjusted total ($), vs. estimate (%), rank, best value and its Complete/Partial/N/A status, omitted scoring factors, completeness, risk and flag count. Partial scores are not ranked or used for award comparisons.
   - The award and its reason.
   - The threshold and weights used.
   - The bid totals chart.
 - **Detail pages:**
   1. Item comparison table
   2. All flags, with the user's notes
-  3. Adjustments (leveling, alternates and what-if), with the crossover chart
+  3. Adjustments (leveling, alternates and what-if), with alternate descriptions, units, quantities, bidder prices, inclusion status and amounts, plus the crossover chart
   4. Scores and breakdowns, with the best-value chart
   5. Item % from estimate grid
   6. Change orders (if any)
-  7. Import results and the sheet's revision history
+  7. Import results, outdated-revision and item-match differences, review/inclusion status, original submitted total, reconstructed original-revision total when available, current matched-items subtotal, and the sheet's revision history
 - The report prints whatever is done so far. Unfinished sections say "Not completed yet."
+- Percentage comparisons that cannot be calculated show N/A with the reason; they are never shown as zero.
 
 #### CSV exports *(Report)*
 | File | Rows | Columns |
 |---|---|---|
-| `<project>-comparison.csv` | One per item, then total rows | Item No., Description, Unit, Quantity, Estimate Unit Price ($), Estimate Amount ($), then `<Bidder> Unit Price ($)` and `<Bidder> Amount ($)` for each bidder. Total rows: Calculated Total ($), Submitted Total ($), Math Error ($), vs. Estimate (%), Rank |
+| `<project>-comparison.csv` | One per item, then one `TOTAL` row | The common project and item columns and bidder-prefixed groups defined in File Formats, including source revision and import status, item match status, unit prices and amounts, adjustments, flags, distinct historical and current totals, included-alternates total, estimate and budget differences, rank status, score status and omitted factors, and award fields |
 | `<project>-flags.csv` | One per flag | Bidder, Item No., Item, Flag Type, Value, Compared To, Difference (%), Message, Note |
-| `<project>-scores.csv` | One per bidder | Bidder, Adjusted Total ($), Schedule (days), Price Points, Schedule Points, Safety Points, Experience Points, Best Value, Completeness, Risk, Risk Breakdown, Awarded (Yes/No) |
+| `<project>-scores.csv` | One per imported bidder | Bidder, Source File Name, Source Template ID/revision, Import Status, Outdated Review Status, Adjusted Total ($), Schedule (days), Price Points, Schedule Points, Safety Points, Experience Points, Best Value, Best-Value Score Status, Omitted Score Factors, Completeness, Risk, Risk Breakdown, Awarded (Yes/No). For unreviewed outdated bids, current-comparison totals, schedule inputs and score fields are blank. |
 
-- Numbers are written as plain numbers, without `$` or commas, so Excel can calculate with them. The unit goes in the column header.
+- Numeric values are written as plain numbers, without `$` or grouping commas, so spreadsheet software can calculate with them; the column header supplies the unit or label. Use N/A, not zero, when a required percentage or score cannot be calculated, and include the reason in the report or status detail.
 
 ## File Formats
-**Request for bids sheet (CSV)**, one per bidder:
-- Header rows: Template ID, Project name, Bid due date, Instructions, and blanks for Bidder name and Date. The instructions tell contractors to fill in only the open cells, keep the file as CSV, and email it back by the due date.
-- Item table columns: Item No. | Description | Unit | Quantity | Unit Price ($) | Amount ($). The first four are locked. The contractor fills in the last two.
-- A Total Bid ($) row, filled in by the contractor.
-- Extra field rows: Schedule (calendar days), then each checklist item answered Yes/No.
-- The engineer's estimate is **never** put on the sheet sent to contractors.
 
-**Template ID:** made up of the project short name, the date and a short check code calculated from the locked columns (for example `RFB-PAVING-20261202-7K3Q`). If an item, unit or quantity changes, the check code no longer matches, so the edit is caught even if the ID was copied.
+### Request for Bids Sheet (.csv)
+Create one contractor-facing CSV per bidder. The engineer's estimate must **never** appear in it.
 
-**Import rules:** the template ID and layout must match. Prices can include `$` and commas. A blank price counts as missing. Text in a price cell is an error. The import results name the file, row and column of every problem.
+Use a fixed-width layout with these columns in this exact order:
 
-**Project file (.json):** includes the app version, sheet design and its revision history (template IDs), bids, adjustments, scoring weights, the award and change orders.
+`Record Type, Key, Description, Unit, Quantity, Unit Price ($), Amount ($), Response`
 
-**Exports:** see Outputs: CSV exports and Printed report.
+Every row has the same eight columns. Use these record types:
+- `TEMPLATE`: `Key` is `Template ID`; `Response` contains the ID.
+- `PROJECT`: `Key` is Project name, Bid due date or Instructions; `Response` contains the value.
+- `BIDDER`: `Key` is Bidder name or Bid date; the contractor fills in `Response`.
+- `ITEM`: `Key` is Item No.; Description, Unit and Quantity contain the item information. Unit Price and Amount are the contractor-entry columns.
+- `TOTAL`: `Key` is `Total Bid ($)`; the contractor enters the submitted total in `Response`.
+- `SCHEDULE`: `Key` is `Proposed duration (calendar days)`; the contractor enters the duration in `Response`.
+- `CHECKLIST`: `Key` contains the checklist item; the contractor enters `Yes` or `No` in `Response`.
+
+The sheet includes the project and bidder rows, one `ITEM` row per bid item, and the total, schedule and checklist rows. Instructions tell contractors which cells to fill, to keep the returned file as CSV, and to email it by the due date. The Template ID, project information, item number/description/unit/quantity and checklist labels are immutable. Bidder name/date, price fields, total, schedule and checklist responses are contractor-entry fields.
+
+Unit Price is required for a complete item price. The app calculates Amount; a contractor-entered Amount is optional and is checked when present. A missing Total Bid is flagged.
+
+Bid item quantities must be greater than zero. Use this quantity precision:
+
+| Unit | Allowed quantity precision |
+|---|---|
+| LS, EA, DAY | Whole quantities |
+| LF, SF, SY, CY, TON, GAL, LB, HR, MO | Up to two decimal places |
+
+Store quantities at the allowed precision and calculate without rounding intermediate values. Display quantities at the precision shown above; money and percentage rounding follows Rules and Assumptions.
+
+Use ISO dates (`YYYY-MM-DD`). Template IDs use this format:
+
+`RFB-<SHORT NAME>-<YYYYMMDD>-<12-CHARACTER CHECK CODE>`
+
+`YYYYMMDD` is the UTC calendar date when this template revision is first created. Save the date in its snapshot. Re-downloading the same revision retains its original date and Template ID. A change to immutable template content creates a new revision and uses that revision's UTC creation date; two revisions created on the same UTC day may share the date component. The bid due date is separate and remains included in the check-code inputs.
+
+The check code is the first 12 uppercase hexadecimal characters of SHA-256 over this exact canonical byte sequence. `ASCII(...)` means the literal ASCII bytes shown; `||` means byte concatenation; `LF` is one `0A` byte:
+
+```text
+ASCII("BIDWISE-RFB-TEMPLATE-ID-V1\nPROJECT\n")
+|| value(Project Name) || value(Bid Due Date) || value(Instructions)
+|| ASCII("ITEMS\n" + decimal(item count) + "\n")
+|| for each item in saved sheet order:
+     value(Item No.) || value(Description) || value(Unit) || value(Quantity)
+|| ASCII("SCHEDULES\n" + decimal(schedule count) + "\n")
+|| for each SCHEDULE row in saved sheet order: value(Key)
+|| ASCII("CHECKLISTS\n" + decimal(checklist count) + "\n")
+|| for each CHECKLIST row in saved sheet order: value(Key)
+|| ASCII("END\n")
+```
+
+For a string `s`, `value(s)` is `ASCII(decimal(byteLength(UTF8(s))) + ":") || UTF8(s) || LF`. Lengths and row counts use ASCII base-10 digits with no leading zeroes, except that zero is written `0`. Empty values are encoded as `ASCII("0:") || LF`. The project section has exactly three values in the order shown. Item, schedule and checklist rows retain their order from the saved template snapshot. The section markers identify schedule and checklist record types; their exact `Key` values are serialized. Any change to a record's definition or response semantics requires a new version tag. No byte-order mark is included.
+
+Use the exact original values saved in the template snapshot and written in immutable cells. Do not trim, change capitalization, normalize Unicode, alter whitespace or line endings, CSV-escape, or add the spreadsheet-safety apostrophe before encoding. The due date is its exact ISO `YYYY-MM-DD` value; quantities use their exact saved/displayed value. Project-only custom metadata, engineer's estimates, bidder data, contractor-entered values and the Template ID itself are excluded. Any change to this serialization format requires a new version tag. The code is a consistency check, **not a security feature**; the app must validate immutable values against the saved template snapshot.
+
+### CSV Import Rules
+- Export CSVs as UTF-8 with a byte-order mark, comma delimiter, CRLF line endings and RFC 4180-style quoting. Quote fields when needed and double embedded quotes.
+- Accept UTF-8 with or without a byte-order mark, CRLF or LF line endings, and valid quoted fields. Ignore entirely blank trailing lines. Reject unsupported encodings, malformed quoting, duplicate or missing headers, unexpected columns or rows, and layouts that do not match a known template.
+- Accept prices with an optional `$`, grouping commas and spaces; use a period as the decimal separator. A blank price is missing, never zero. A zero price is allowed and flagged under Rules and Assumptions.
+- Flag invalid price text and negative prices, treat those cells as missing until corrected, and require correction before they count as valid prices. Do not silently coerce invalid values.
+- Require quantities greater than zero. Reject a zero or negative bid-item quantity.
+- Validate current-revision sheets against their saved snapshots. Reject any changed immutable field and show the exact differences, including expected and received values and the file, row, column and field location.
+- A known older revision may be imported after validation against its historical snapshot. Clearly mark it outdated, show project and item differences from the current revision, and exclude it from current comparisons until the user reviews those differences and explicitly confirms inclusion. A mismatch against the historical snapshot is rejected.
+- Match old and current items only by exact item number when description, unit and quantity are also unchanged. Flag same-number items with changed fields, deleted old items and unmatched current items for manual review. Never map a changed or unmatched old price into a current item. After explicit inclusion, only unchanged matched prices enter current comparisons; a current item without a match is missing until a current-revision price is entered. Keep unmatched historical rows out of current totals and comparisons.
+- Detect identical file contents associated with the same bidder and project. Warn the user and require confirmation to replace the existing bid or keep both. For other duplicate bidder/project combinations, use the same explicit replace-or-keep-both choice.
+- Blank unit prices are allowed and leave the bid incomplete, not zero. Incomplete bids remain unranked according to Processing. A missing Total Bid is flagged.
+- Compare a supplied Amount and Total Bid with app-calculated amounts and totals as specified in Processing.
+- Report every problem with the file name, row, column, what is wrong and how to fix it.
+
+For exported CSVs, neutralize text that could be interpreted as a spreadsheet formula by prefixing the exported representation with an apostrophe. Preserve original stored text values and calculate Template IDs from the original canonical values. On import, recognize the export-only prefix only when it matches the safe representation derived from the saved snapshot; otherwise compare the original value and reject any mismatch. Validation must verify formula-like text is neutralized in exported CSVs and that stored values and Template ID checks remain unchanged.
+
+### Project File (.json)
+The project file preserves:
+- `appVersion`, `schemaVersion` and calculation-rules version.
+- Project metadata, currency, budget, instructions, item data and complete current and historical sheet-design snapshots.
+- Template IDs, layouts, immutable fields, extra-field definitions and UTC creation dates for every revision.
+- Bid values, bidder and schedule/checklist information, import status, source template revision and source metadata, plus outdated-review/inclusion decisions and per-item matching outcomes. Store a SHA-256 content fingerprint for repeated-import detection.
+- Leveling adjustments, alternates, scoring weights, flag threshold, award and award date, reason for award, flag notes and change orders.
+- Calculation inputs, settings, per-factor validity and omitted-factor status, partial-score status, separate original submitted/reconstructed original-revision/current matched-items/current-scope totals for outdated bids, and historical result snapshots needed to reproduce prior calculations.
+
+When opened in a newer app, preserve and display saved historical calculation results. Offer recalculation under the newer rules as a separate user action, preserving historical results when new results are created.
+
+Validate a project file before opening it. If its schema is invalid or unsupported, display an understandable error and do not overwrite existing project data.
+
+### Exports
+All CSV exports use the formatting and spreadsheet-safety rules above. Write numeric values as plain numbers, without `$` or grouping commas, so spreadsheet software can calculate with them; column headers provide appropriate units or labels. Use N/A, not zero, when a required percentage or score cannot be calculated, and include the reason in the report or status detail. Leave only structurally inapplicable cells blank. Do not round intermediate calculations.
+
+#### Comparison CSV
+Use the approved wide format: one row per bid item and a final `TOTAL` row, with a bidder-prefixed group of columns for each eligible bidder. Unreviewed outdated bids appear in import/revision results, not in the comparison CSV. Include these common columns:
+- Record Type, Project Name, Bid Due Date, Exported At, Currency, Current Template ID, Flag Threshold (%), Project Budget ($), Engineer's Estimate Total ($), and Price, Schedule, Safety and Experience Weights (%).
+- Item No., Description, Unit, Quantity, Estimate Unit Price ($) and Estimate Amount ($).
+
+Each bidder-prefixed group includes:
+- Source Template ID/revision, Import Status and Outdated Review Status.
+- Item Match Status, Unit Price ($), Submitted Amount ($), Calculated Amount ($), Leveling Adjustment ($), Adjusted Item Amount ($) and Item Flags. Use `Current`, `Matched unchanged`, `Changed`, or `Unmatched` as applicable; do not populate prices from changed or unmatched historical items.
+- On the `TOTAL` row: Submitted Total ($), Current-Scope Calculated Total ($), Math Error ($), Total Leveling Adjustment ($), Included Alternates Total ($), Adjusted Total ($), Difference from Estimate ($ and %), Difference from Budget ($ and %), Rank, Rank Status, Schedule (calendar days), Safety and Experience Inputs (points), Price/Schedule/Safety/Experience Points, Best-Value Score (0-100), Best-Value Score Status, Omitted Score Factors, Completeness Score (0-100), Risk Score (0-100) and Risk Breakdown.
+- For an outdated bidder, `Submitted Total ($)` is the original submitted total and is preserved unchanged. Also provide `Reconstructed Original-Revision Total ($)` when available, `Current Matched-Items Subtotal ($)`, and `Current-Scope Calculated Total ($)` only when complete current-scope prices are available. These totals have distinct scopes; compare the original submitted total only with its reconstructed original-revision total. Do not rank the original submitted total or matched-items subtotal. If a complete current-scope total is available, show and rank it separately.
+- Include `Rank Status`, `Best-Value Score Status` (Complete, Partial or N/A) and `Omitted Score Factors`. A partial score is not ranked or used for award comparisons.
+- Awarded (Yes/No) and Award Date.
+
+Populate item-level fields on item rows and summary fields on the `TOTAL` row. Leave structurally inapplicable cells blank; use N/A for a percentage or score that cannot be calculated. Include only the included-alternates total in this CSV. Detailed alternate information appears in the printable report.
+
+#### Other CSV exports
+- `<project>-flags.csv`: one row per flag, with Bidder, Item No., Item, Flag Type, Value, Compared To, Difference (%), Message and Note.
+- `<project>-scores.csv`: one row per imported bidder, including outdated bids not yet reviewed. Include Bidder, Source File Name, Source Template ID/revision, Import Status, Outdated Review Status, Adjusted Total ($), Schedule (days), Price Points, Schedule Points, Safety Points, Experience Points, Best Value, Best-Value Score Status, Omitted Score Factors, Completeness, Risk, Risk Breakdown and Awarded (Yes/No). For an eligible bid, use N/A for a score factor that cannot be calculated; label partial scores and identify omitted factors. Partial scores are not ranked or used for award comparisons. For an unreviewed outdated bid, populate its bidder and import metadata/status fields but leave current-comparison totals, schedule inputs and score fields blank.
+
+#### Printable report/PDF
+Print the report through the browser. Include:
+- Project name, bid due date, print date, currency, current and source template revisions, budget, estimate total, flag threshold and scoring weights.
+- A comparison of eligible bidders with import status; submitted, calculated and adjusted totals; leveling and included-alternates totals; estimate and budget differences; rank; scores and score status; and award status, date and reason. For outdated bids, show original submitted total and current matched-items subtotal separately, explain their different scopes, and show the reconstructed original-revision total and complete current-scope total when available. List unreviewed outdated bids separately in the import/revision details.
+- Item-level quantities, units, estimate and bidder prices and amounts, adjustments, and flags with reasons.
+- N/A and the reason for any percentage comparison or score factor that could not be calculated.
+- Schedule, safety and experience inputs; factor points and weights; completeness details; and risk score and breakdown.
+- Partial best-value scores with omitted factors clearly identified; do not rank or use them for award comparisons.
+- Detailed alternate descriptions, units, quantities, bidder prices, inclusion status and amounts.
+- Award information and, when present, change-order quantity changes, new-work quantities and costs, markup, added days, daily cost, bond, subtotal, change-order total and revised contract total.
+- Charts with titles and labeled US customary units. Preserve sufficient detail and flag explanations for readers to follow the comparison without the app.
 
 ## Rules and Assumptions
-- **Units:** US customary only. Unit list: LS, EA, LF, SF, SY, CY, TON, GAL, LB, HR, DAY, MO.
-- **Money:** US dollars. Calculations run at full precision and are rounded only for display: unit prices to cents, totals to whole dollars, percentages to one decimal place.
-- **Labels:** every number shown has a unit, `$` or `%`.
-- **Blanks:** a blank price is missing. It is never treated as $0.
-- **Zero and negative:** a $0 price is allowed but flagged. Negative prices and quantities are rejected.
+- **Units and quantities:** US customary units only: LS, EA, LF, SF, SY, CY, TON, GAL, LB, HR, DAY and MO. LS, EA and DAY quantities must be whole numbers; all other listed units allow up to two decimal places. Base bid-item quantities must be greater than zero. Do not round intermediate quantity calculations.
+- **Money and rounding:** all money is in US dollars. Calculations use full precision and round only for display: unit prices to cents, totals to whole dollars and percentages to one decimal place.
+- **Labels:** every displayed number has an appropriate unit or label, including dollars, percentages, physical units, ranks, scores and counts.
+- **Blanks:** blank prices and other missing inputs represent missing information, never zero.
+- **Zero and negative values:** a $0 bid price is allowed, flagged and included when calculating median bid prices. Negative manually entered prices are rejected; negative imported CSV prices are flagged and treated as missing until corrected. Zero or negative base bid-item quantities are rejected. Quantity changes may reduce an item's quantity to zero, but not below; an item reduced to zero remains in the project for historical reference.
+- **Zero denominators:** the app must never divide by zero. If a percentage calculation requires a zero or missing comparison value, display N/A, skip the affected comparison or flag, and explain why it could not be calculated. Never treat missing values as zero.
 - **Ties:** equal totals share a rank, and the next rank is skipped (1, 1, 3).
-- **Flags:** the threshold defaults to 25% and can be set from 5% to 50%. It is compared against both the engineer's estimate and the median bid price for that item. The threshold in use is saved in the project and printed on the report.
-- **Math errors:** differences under $1.00 are treated as rounding. When a unit price and its amount disagree, the app uses the unit price and flags the difference.
+- **Flags:** the threshold defaults to 25% and can be set from 5% to 50%. Compare it against both the engineer's estimate and the median bid price for that item. If either comparison value is zero or missing, skip that comparison and explain why. Save the selected threshold in the project and include it in the printable report.
+- **Math errors:** differences under $1.00 are treated as rounding; differences of exactly $1.00 or greater are flagged. When a unit price and its amount disagree, use the unit price and flag the difference.
 - **Weights:** best-value weights must add up to 100%. The defaults are 60/20/10/10.
-- **Scores:** for completeness, higher is better. For risk, higher is worse. Both are labeled that way on screen.
+- **Scores:** completeness scores are higher-is-better; risk scores are higher-is-worse. Label both clearly. Best-value factors and scores must remain within 0–100. When factors are N/A, calculate a partial score using only valid factors and renormalize their weights to 100%; label it Partial and list omitted factors. If no factors are valid or valid-factor weights total zero, show N/A. Partial scores are not ranked or used for award comparisons. Incomplete bids remain unranked.
+- **Outdated totals:** preserve an outdated bid's original submitted total unchanged and show its current matched-items subtotal separately. They represent different scopes; never treat their difference as a math error or either figure as a complete current-scope rank. Compare the original submitted total only with the reconstructed total for its original revision.
+- **Eligibility:** current-revision bids retain the existing eligibility rules. An outdated bid is ineligible for current comparisons, award selection and change-order use until its differences are reviewed and it is explicitly included; this does not add a rank or score threshold for current-revision bids.
 - **Decisions:** the app never picks a winner and never says a bid must be legally rejected.
 
 ## Look and Feel
-- Clean, professional single-page web app
-- Tabs: Bid Sheet Designer, Bid Entry, Compare, Adjust, Scores, Change Orders and Report
-- Bid Sheet Designer is the first tab, with a live preview of the sheet
-- A small **Glossary** button in the header opens a side panel without leaving the current tab. Terms: bid item, lump sum (LS), unit price, amount (extended price), engineer's estimate, low bidder, leveling, alternate, unbalanced bid, bid bond, addenda, change order, markup.
-- Easy-to-read tables with labeled units and dollar amounts
-- Low bidder highlighted
-- Warnings shown with both color and text
-- A button to load sample data
+- **Overall appearance:** Clean, professional single-page web app with readable text, consistent spacing, sufficient contrast and a responsive layout. It adapts across the supported laptop, desktop and tablet sizes in Platform and Data; smaller screens remain usable, with wide tables scrollable.
+- **Navigation:** Seven tabs in this order: Bid Sheet Designer, Bid Entry, Compare, Adjust, Scores, Change Orders and Report. Bid Sheet Designer opens first. Clearly indicate the active tab. Switching tabs preserves all entered information.
+- **Bid Sheet Designer:** Show a live preview that updates when the user changes bid items, units, quantities or template fields, including project name, bid due date, instructions, schedule and checklist definitions.
+- **Glossary:** A small button in the header opens a side panel without leaving the current tab or losing information. Include these terms: bid item, lump sum (LS), unit price, amount (extended price), engineer's estimate, low bidder, leveling, alternate, unbalanced bid, bid bond, addenda, change order and markup.
+- **Tables and low-bid highlighting:** Use readable tables, clear headings, labeled units and dollar amounts, and consistent monetary formatting following Rules and Assumptions. Highlight the lowest eligible, complete, comparable current-revision bid. Highlight tied low bids equally. Never highlight outdated or incomplete bids as low bidders.
+- **Warnings:** Use both color and descriptive text; never communicate a warning through color alone.
+- **Demonstration data:** Provide a clearly labeled **Load demonstration data** button and separate **Reset demo** and **Clear demo data** controls. Use an isolated demo workspace; never silently mix it with real project data or overwrite real project information or its autosave.
+- **Accessibility:** Use readable text, sufficient contrast, clear buttons, visible keyboard focus and keyboard-friendly navigation.
 
 ## Validation
-Sample data (made up). Confirm the expected values by hand and add a trusted source.
+Test cases have expected results, but those results are not automatically verified. Status tracks independent recomputation of expected behavior, not whether software tests have run:
+- **Not independently verified:** no independent recomputation and review has been recorded.
+- **Independently verified:** a reviewer has recomputed the expected result from the stated inputs and formulas and recorded the check.
+
+The sample data and all calculation expectations below are illustrative. No case is currently marked Independently verified. Before treating a calculation as verified, a reviewer must independently recompute it from the stated inputs and formulas. The cited FHWA document is construction bid-review guidance, not proof of BidWise's sample calculations.
 
 | Item | Unit | Qty | Estimate | Alpha | Bravo | Charlie |
 |---|---|---|---|---|---|---|
@@ -460,12 +600,24 @@ Sample data (made up). Confirm the expected values by hand and add a trusted sou
 | Aggregate base | TON | 500 | $30 | $29 | $31 | $28 |
 | Asphalt paving | TON | 800 | $100 | $105 | $92 | $102 |
 
-1. **Ranking:** Alpha $127,500, then Bravo $128,100, then Charlie $134,600. The estimate is $127,000.
-2. **Math error:** if Charlie submits $133,600, flag a $1,000 difference.
-3. **What-if:** Alpha and Bravo tie at about 846.15 tons of asphalt. Above that, Bravo is lowest.
-4. **Change order:** for Alpha, add 200 CY of excavation, $5,000 of new work at 15% markup, 3 days at $500 per day and a 2% bond on the whole change. The change order is $9,639, and the revised contract is $137,139.
-5. **Bid sheet round trip:** design a sheet, fill it in with the sample prices, and import it. The results should match case 1.
-6. **Bad sheet:** a sheet with a changed quantity, a missing column or text in a price cell should be rejected or flagged with a clear message.
+### Core calculations and ranking
+
+1. **Ranking:** Alpha $127,500, then Bravo $128,100, then Charlie $134,600. The estimate is $127,000. **Status: Not independently verified.**
+2. **Math error:** if Charlie submits $133,600, flag a $1,000 difference. **Status: Not independently verified.**
+3. **What-if:** Alpha and Bravo tie at about 846.15 tons of asphalt. Above that, Bravo is lowest. **Status: Not independently verified.**
+4. **Change order:** for Alpha, add 200 CY of excavation, $5,000 of new work at 15% markup, 3 days at $500 per day and a 2% bond on the whole change. The change order is $9,639, and the revised contract is $137,139. **Status: Not independently verified.**
+22. **Math difference threshold boundaries:** for a complete current-revision bid with a calculated total of $100.00, test submitted totals of $99.01, $99.00 and $98.99. The $0.99 difference is not flagged; differences of exactly $1.00 and $1.01 are flagged. Repeat those same submitted-total values with an outdated bid whose original-revision reconstructed total is $100.00 and current matched-items subtotal is $60.00. Compare the submitted total only with the applicable reconstructed total for its own revision; do not compare across scopes or revisions. The outdated bid remains incomplete and unranked when a current item is missing. **Status: Not independently verified.**
+23. **Ranking ties:** use three eligible, complete, comparable current-revision bids with totals of $100, $100 and $120, plus an unreviewed outdated bid and an incomplete bid. The first two bids share rank 1 and are both identified and highlighted as tied for lowest; the third receives rank 3. The outdated and incomplete bids do not affect the ranking and are not highlighted as low bidders. **Status: Not independently verified.**
+
+### Input validation and quantity precision
+
+Also check that blank prices are flagged, negative typed-in prices are rejected, negative imported prices are flagged and treated as missing, zero and negative bid-item quantities are rejected, and tied bids share a rank. **Status: Not independently verified.**
+
+8. **Quantity precision:** accept whole quantities for LS, EA and DAY; accept up to two decimal places for LF, SF, SY, CY, TON, GAL, LB, HR and MO. Reject zero, negative and over-precision bid-item quantities. **Status: Not independently verified.**
+26. **Quantity precision boundaries:** test an LS quantity of 1.5, a CY quantity of 1.25, and a CY quantity of 1.234. Reject LS 1.5 because LS requires a whole number; accept CY 1.25; reject CY 1.234 because CY allows no more than two decimal places. **Status: Not independently verified.**
+
+### Flags, scores, and comparisons
+
 7. **Flags and scores (threshold 25%):**
    - Only Charlie's excavation is flagged: $17.00/CY is 41.7% above the $12.00/CY estimate. It is 21.4% above the $14.00/CY median, so the median check doesn't flag it.
    - No bid is possibly unbalanced.
@@ -473,14 +625,39 @@ Sample data (made up). Confirm the expected values by hand and add a trusted sou
    - Price points: Alpha 100.0, Bravo 99.5, Charlie 94.7.
    - Risk: Alpha 0, Bravo 0, Charlie 5. Charlie's risk is 30 with the case 2 math error.
    - Completeness: 100 for every bid, when all checklist items are Yes.
+   **Status: Not independently verified.**
+18. **Zero comparison values:** use one LS item with quantity 1 and estimate unit price $0.00, plus a second LS item with quantity 1 and no estimate. Enter an approved project budget of $0.00. For the first item, enter unit prices of $0.00, $0.00 and $10.00/LS for three eligible bidders; for the second item enter $100.00/LS, $110.00/LS and $120.00/LS. The first item's median is $0.00 because the two zero prices are included. Show N/A and explain why the estimate, median and budget percentage comparisons are skipped; show the dollar differences when calculable; omit the missing estimate from the estimate total; retain zero-price flags; and do not divide by zero or substitute zero for a missing comparison. **Status: Not independently verified.**
+19. **Partial score range:** use two LS items, each with quantity 1. Alpha enters $100.00/LS for both items and has a 10-day schedule, 80 safety points and 90 experience points. Bravo enters $10.00/LS for the first item, leaves the second price blank, and has the same schedule and scores. Bravo's price factor is N/A because it is incomplete. Its schedule, safety and experience factors are 100, 80 and 90 points. Renormalize their 20%, 10% and 10% weights to 100%; the expected partial score is 92.5 points, labeled Partial with Price listed as omitted. Bravo remains unranked, and its partial score is not used for award comparisons. Missing prices are not zero, and no score may be outside 0–100. If no factors are valid, display N/A. These expected values remain unverified until an independent reviewer recomputes them. **Status: Not independently verified.**
+24. **Flag threshold boundaries:** at the default 25% threshold, use an engineer's estimate of $100.00 and three eligible current-revision prices: $100.00, $100.00, and, in separate runs, $124.99, $125.00 or $125.01. The median remains $100.00 in each run. The target price is not flagged just below 25% or at exactly 25%; it is flagged just above 25% against both the estimate and median. This follows the existing rule that "more than" is strictly greater than the threshold; equality does not trigger a flag, so no additional decision is needed. **Status: Not independently verified.**
+25. **Complete best-value score:** use two complete current-revision bids for one LS item with quantity 1. Alpha bids $100.00 and has a 10-day schedule, 90 safety points and 70 experience points. Bravo bids $120.00 and has an 8-day schedule, with valid safety and experience inputs. Use the default weights: Price 60%, Schedule 20%, Safety 10%, Experience 10%. Alpha's factors are 100, 80, 90 and 70 points; the complete weighted score is 92.0 points. Label the score Complete, include all four factors, and keep it within 0–100. **Status: Not independently verified.**
 
-Also check that blank prices are flagged, negative bid prices and quantities are rejected, and tied bids share a rank.
+### Templates, imports, and revision integrity
+
+5. **Bid sheet round trip:** design a sheet, fill it in with the sample prices, and import it. The results should match case 1. **Status: Not independently verified.**
+6. **Bad sheet:** a changed immutable quantity or a missing column is rejected with the exact difference or layout error. Text in a price cell is flagged, treated as missing and requires correction. **Status: Not independently verified.**
+9. **Template integrity and revisions:** verify the 12-character SHA-256 check code; reject changed immutable project or item fields with exact expected and received values; import a valid older revision as outdated, show its differences, and exclude it until explicit review and confirmation. Verify that changing project-only custom metadata does not change the contractor CSV or Template ID. **Status: Not independently verified.**
+10. **Repeated import:** importing identical file contents for the same bidder and project warns and requires confirmation to replace the existing bid or keep both. **Status: Not independently verified.**
+11. **Price fields:** a blank Unit Price leaves the bid incomplete; a blank Amount is allowed; a missing Total Bid is flagged. Invalid text and negative imported prices are flagged and treated as missing until corrected. **Status: Not independently verified.**
+12. **CSV formula safety:** export formula-like text with a spreadsheet-safe representation; verify original stored text and the Template ID check remain unchanged and no formula is executed. **Status: Not independently verified.**
+15. **Canonical Template ID serialization:** use Project Name `Road Rehab`, Bid Due Date `2026-03-15`, and Instructions `Return as CSV, not Excel.\nEmail by due date.`. Add these items in order: Item No. `1`, Description `Mobilization`, Unit `LS`, Quantity `1`; Item No. `2`, Description `Asphalt, Phase A\nOverlay Café`, Unit `TON`, Quantity `800`. Add the schedule key `Proposed duration (calendar days)` and checklist keys `Bid bond` and `Addenda acknowledged`, in that order. In these two text values, `\n` denotes one LF character. The expected 12-character check code is `E7D834982ADF`. Repeating these exact values must produce the same serialized bytes and code. Adding a trailing space or changing capitalization must preserve that exact difference in the serialization, not normalize it away. Expected result source: the canonical serialization rules in File Formats and SHA-256 over the specified byte sequence. **Status: Not independently verified.**
+21. **Template revision UTC date:** freeze the clock at `2026-03-15T00:30:00Z` when creating a template with bid due date `2026-03-20`; its Template ID date component is `20260315`, and the due date remains a separate check-code input. Re-download the same revision and verify its saved UTC creation date and Template ID do not change. Change an immutable item description and create a revision at `2026-03-16T00:15:00Z`; verify a new snapshot is created with date component `20260316`, a new check code, and the original snapshot remains unchanged. **Status: Not independently verified.**
+
+### Outdated bids and award eligibility
+
+16. **Outdated item matching:** current revision has Item No. `1` Mobilization (`LS`, Quantity `1`), Item No. `2` Excavation (`CY`, Quantity `1,000`), and Item No. `3` Aggregate base (`TON`, Quantity `500`). The older bid has Item No. `1` with unchanged fields and a price of `$18,000/LS`; Item No. `2` Excavation (`SY`, Quantity `1,000`) priced at `$11/SY`; and Item No. `4` Old item (`SF`, Quantity `10`) priced at `$8/SF`. Before review, exclude the whole bid. After the user reviews and explicitly includes it, match only Item No. `1`; flag Item No. `2` as changed, Item No. `4` as deleted, and current Item No. `3` as unmatched. Only the unchanged Item No. `1` price enters current comparisons; the changed/deleted prices are historical-only, Item Nos. `2` and `3` are missing, and the bid is incomplete and unranked. No old price is mapped to a different current item. **Status: Not independently verified.**
+17. **Award and change-order eligibility:** enter one current-revision bidder and one outdated bidder that has not been reviewed. The current bidder remains selectable under existing eligibility rules; the outdated bidder is absent from award and change-order source choices, and an attempt to use it is blocked with an explanation. After review and explicit inclusion, the outdated bidder becomes selectable subject to the existing bid rules. If a previously awarded bid later becomes outdated, retain the award record but disable change-order pricing until review and inclusion. **Status: Not independently verified.**
+20. **Outdated total separation:** the original revision has Item 1 Mobilization (LS, quantity 1, unit price $100) and Item 2 Excavation (CY, quantity 10, unit price $5). The original submitted total is $149. The current revision retains Item 1 unchanged but changes Item 2 quantity to 20. After review and inclusion, preserve the original submitted total as $149, reconstruct the original-revision total as $150, and flag the $1 math difference against that historical total. Show a current matched-items subtotal of $100. Do not compare $149 with $100 or flag that difference as a math error. Item 2 is missing for current scope, so the bid is incomplete and unranked; preserve its historical price and do not use either displayed total as a complete current-scope rank. Expected values remain unverified until independently recomputed. **Status: Not independently verified.**
+
+### Historical calculations and exports
+
+13. **Historical calculations:** reopen a saved project in a newer app and verify its saved results remain visible; separately recalculate and verify the prior results are preserved. **Status: Not independently verified.**
+14. **Exports:** verify the comparison CSV's common and bidder-prefixed fields, `TOTAL` row and included-alternates total; the flags CSV fields; the scores CSV's source/status fields and blank score fields for unreviewed outdated bids; and the printable report's detailed alternate and outdated-revision information. **Status: Not independently verified.**
+27. **Alternate inclusion and exclusion:** create a base item, Mobilization (`LS`, quantity `1`), and an alternate, Traffic control (`EA`, quantity `2`). Alpha bids `$100/LS` for the base and `$10/EA` for the alternate; Bravo bids `$110/LS` for the base and `$5/EA` for the alternate. With the alternate excluded, the base totals remain `$100` and `$110`, the included-alternates total is `$0` for each bidder, and the adjusted totals are `$100` and `$110`. Include the alternate: base totals remain `$100` and `$110`, included-alternates totals become `$20` and `$10`, and adjusted totals become `$120` for each bidder. Verify the comparison and CSV distinguish base totals, included-alternates totals and adjusted totals; the printable report shows the alternate's description, unit, quantity, bidder prices, inclusion status and amounts. These expected values follow the existing alternate formula and remain unverified. **Status: Not independently verified.**
 
 ## Sources
-- *To be confirmed:* FHWA, *Guidelines on Preparing Engineer's Estimate, Bid Reviews and Evaluation* (2004), for unbalanced bid and bid review practice.
+- Federal Highway Administration, [*Guidelines on Preparing Engineer's Estimate, Bid Reviews and Evaluation*](https://www.fhwa.dot.gov/programadmin/contracts/ta508046.cfm), construction bid-review guidance. It replaces the 2004 guidance and provides context for bid review; it does not verify BidWise's sample calculations.
 - Course materials for CCE 220.
-- A hand-check spreadsheet of the validation cases, kept in the repo.
 - Chart.js (chartjs.org), MIT license, version recorded in `lib/`.
 
 ## Open Questions
-1. Which trusted source will confirm the validation numbers?
+No open product decisions are currently recorded. The sample calculation values remain unverified until a reviewer independently recomputes them from the stated inputs and formulas.
