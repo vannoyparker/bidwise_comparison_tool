@@ -661,3 +661,92 @@ Also check that blank prices are flagged, negative typed-in prices are rejected,
 
 ## Open Questions
 No open product decisions are currently recorded. The sample calculation values remain unverified until a reviewer independently recomputes them from the stated inputs and formulas.
+
+## Build Plan
+BidWise is built in 8 steps over about one week. Each step ends with something that can be checked, and is pushed only when its validation cases pass (see AGENTS.md).
+
+### Spec decisions to fold in (made 2026-12-02, for Sienna)
+- **Alternates:** add `ALTERNATE` rows to the bid sheet CSV, after the ITEM rows and priced like items. The serialization tag changes to V2, and case 15's expected code is recomputed.
+- **Contract amount:** the original contract is the awarded bid's calculated total plus included alternates. Leveling never changes contract money. Case 4 stays $137,139.
+- **Quantity changes:** what-if quantities (Adjust tab) and change-order quantity changes are separate fields.
+- **Name:** the app is called BidWise, and the spec title changes to match.
+
+### Steps
+1. **Skeleton, data model and test harness:**
+   - The folder layout from Platform and Data.
+   - The 7 tabs and the Glossary panel.
+   - Chart.js saved locally.
+   - One shared project data object.
+   - All validation cases in `tests/cases.js`, marked pending.
+   - GitHub Pages turned on.
+   - *Done when:* the app opens offline and from the Pages link, and both test runners run.
+2. **Calculation engine (`js/calc.js`):** totals, ranking and ties, math errors, estimate and budget differences, flags, the unbalanced screen, leveling, alternates, what-if and crossover, best-value, completeness and risk scores, and change order cost. *Must pass:* 1–4, 7, 18, 19, 22–25, 27.
+3. **Bid Sheet Designer and sheet export:**
+   - Item rows with unit precision, and the live preview.
+   - Template revisions with UTC dates.
+   - The SHA-256 check code, built in so it works on local files and in Node.
+   - The CSV writer, with formula safety.
+   - Print sheet.
+   - *Must pass:* 8, 12, 15, 21, 26.
+4. **Import and Bid Entry:**
+   - Reading and checking returned CSVs: Accepted, Flagged or Rejected.
+   - Typed-in bids.
+   - Repeated-import detection.
+   - Outdated-revision review and item matching.
+   - *Must pass:* 5, 6, 9, 10, 11, 16, 20.
+5. **Saving, autosave and demo workspace:**
+   - Saving and opening project files, with checks.
+   - Autosave and the restore prompt.
+   - A separate demo workspace.
+   - *Must pass:* 13, and a save → open round trip.
+6. **Compare, Adjust and Scores tabs, award and charts:**
+   - The comparison table with low-bid highlighting, and the flags list with notes.
+   - The Adjust tab and the scores table.
+   - The award, with a required reason.
+   - The 4 charts.
+   - Tablet and keyboard support.
+   - *Must pass:* 17, and earlier results shown correctly on screen.
+7. **Change Orders, printed report and CSV exports:**
+   - The Change Orders tab.
+   - The letter-size landscape report: a summary page and 7 detail sections.
+   - The 3 CSV exports.
+   - *Must pass:* 4, 12, 14.
+8. **Final verification and release:**
+   - All cases pass in `tests/tests.html` and `node tests/run.js`.
+   - Browser, iPad, offline and keyboard checks.
+   - Independent verification of the expected values.
+   - The GitHub Pages link confirmed, and a README added.
+
+### Schedule
+| Day | Step |
+|---|---|
+| 1 | Step 1 |
+| 2 | Step 2 |
+| 3 | Step 3 |
+| 4 | Step 4 |
+| 5 | Steps 5–6 |
+| 6 | Step 7 |
+| 7 | Step 8 |
+
+### If we fall behind
+Cut in this order. Each item stays in the spec, marked "not yet built."
+1. Outdated-revision review. Older sheets get rejected with a message instead.
+2. Recalculating saved results under newer rules.
+3. Report polish beyond the summary page and item table.
+4. iPad testing.
+
+## Team Workflow
+| Person | Role |
+|---|---|
+| Sienna Richards | Owns the spec (spec.md): keeps it complete and consistent, and folds in new decisions |
+| Parker Vannoy | Owns the build plan: keeps the steps, schedule and cut list up to date |
+| Trace (joins the repo 2026-12-03) and Parker Vannoy | Build the app in the 8 steps of the Build Plan |
+| Sienna, Parker and Trace | Run every validation case together and make minor adjustments to the app |
+
+- **Building:** Trace and Parker split the 8 steps between them. Before starting a step, pull and add a prompts.md entry saying who is taking it. Steps 2 and 3 can be built at the same time.
+- **Spec changes during the build:** if building turns up a gap or contradiction, tell Sienna. Sienna updates spec.md before the code goes ahead.
+- **Validation and adjustments:**
+  - After Step 7, all three run every validation case in both test runners and check the app by hand.
+  - Fixes are kept to minor adjustments. Anything bigger goes back through Sienna (spec) and Parker (build plan).
+  - A case is marked "Independently verified" only after someone who didn't write that code has recomputed its expected values.
+- **Every change:** follow AGENTS.md. Pull first, rerun validation, push only passing work, and log in prompts.md.
