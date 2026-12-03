@@ -223,3 +223,9 @@ Entry format:
 - **Request:** Organize and clarify Validation cases without removing existing tests, add six boundary/coverage cases and independent-verification status labels, review consistency, and do not modify application code or commit/push.
 - **Changes:** Reorganized Validation into six logical subsections while retaining cases 1–21 and their numbers; added cases 22–27; marked all cases Not independently verified; clarified boundary expectations for math differences, ties, flags, scoring, quantity precision and alternates.
 - **Result:** `git diff --check` passes. No automated tests were run because this checkout has no `tests/` directory or Node.js executable. No application code was changed, and nothing was committed or pushed.
+
+## 38 — 2026-12-02
+- **Entered by:** Parker Vannoy
+- **Request:** Pull from GitHub.
+- **Changes:** Pulled Sienna Richards's commit b196341 (their entries 27–37): a rewritten File Formats section, consistency edits across most sections, finalized Rules and Assumptions, an updated Look and Feel, Validation reorganized into 27 cases with verification status labels, an updated FHWA source, and Open Questions cleared. Added only this entry.
+- **Result:** Worked. Pull succeeded. Reran validation cases 1–4 with a script against the unchanged sample data and all match. The other cases need the app.
