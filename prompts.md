@@ -235,3 +235,9 @@ Entry format:
 - **Request:** Make a 6–8 step build plan. Add it to the bottom of spec.md with a new Team Workflow section (Sienna owns the spec, Parker the build plan, Trace and Parker build the app in 8 steps, and all three run validation and make minor adjustments; Trace joins 2026-12-03). Report whether the spec covers purpose, users, inputs, calculations, output screens, out of scope, validation plan and platform structure.
 - **Changes:** Asked about spec gaps and team logistics (decided: ALTERNATE rows in the CSV, contract amount excludes leveling, separate what-if and change-order quantity fields, app name BidWise, private repo with the Student Pack, deadline within 1 week). Appended Build Plan (the 4 spec decisions for Sienna to fold in, 8 steps with must-pass cases, a 7-day schedule and a cut list) and Team Workflow to the end of spec.md. Changed no other section. Reported coverage: all elements present except detailed output screen layouts (outputs are listed per tab, with no mockups).
 - **Result:** Worked. Recomputed case 15's check code (E7D834982ADF) from the V1 serialization and reran cases 1–4 with a script; all match. Other cases need the app.
+
+## 40 — 2026-12-02
+- **Entered by:** Parker Vannoy
+- **Request:** Push, commit and approve.
+- **Changes:** Pulled; already up to date. Nothing new to push except this log entry (the Build Plan and Team Workflow were pushed in entry 39). There was no pull request or pending item to approve.
+- **Result:** Worked. There's no app code yet, so the validation cases can't run.
