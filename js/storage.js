@@ -22,6 +22,7 @@
       checklist: [],
       customMetadata: [],
       templateRevisions: [],
+      currentTemplateId: "",
       bids: [],
       settings: {
         flagThreshold: 25,

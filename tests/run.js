@@ -1,6 +1,7 @@
 "use strict";
 
 const calc = require("../js/calc.js");
+const sheet = require("../js/sheet.js");
 const cases = require("./cases.js");
 
 function validateRegistry() {
@@ -29,7 +30,7 @@ function validateRegistry() {
     }
     if (typeof testCase.test === "function") {
       try {
-        testCase.test(calc);
+        testCase.test(calc, sheet);
       } catch (error) {
         failures.push("Case " + testCase.id + " (" + testCase.title + "): " + error.message);
       }
@@ -48,7 +49,7 @@ if (result.errors.length || result.failures.length) {
   process.exitCode = 1;
 } else {
   const executableCount = cases.filter(function (testCase) { return typeof testCase.test === "function"; }).length;
-  console.log("Validation cases: PASS — " + executableCount + " calculation cases executed.");
+  console.log("Validation cases: PASS — " + executableCount + " executable cases passed.");
   console.log((cases.length - executableCount) + " additional cases remain pending; all " +
     cases.length + " independent-verification statuses remain pending.");
 }

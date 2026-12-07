@@ -259,3 +259,9 @@ Entry format:
 - **Request:** Use V2 Template ID serialization for contractor-facing alternates and align the spec before starting Step 3.
 - **Changes:** Aligned the workflow, bid sheet format, revision rules, canonical V2 serialization and validation vector with contractor-facing alternate rows. Alternate estimates and project-only metadata are excluded from the sheet and Template ID.
 - **Result:** Worked. `git diff --check` passes, all 12 executable Stage 2 validation cases pass, and the V2 case 15 vector independently recomputes to `AF657BB7E28B`. The 27 independent-verification statuses remain pending; Stage 3 implementation has not started.
+
+## 44 — 2026-12-06
+- **Entered by:** Trace Jackson
+- **Request:** Continue the staged build with the next spec step and commit/push each completed step.
+- **Changes:** Built the Bid Sheet Designer with stable base-item and alternate numbering, unit-specific positive quantity validation, live contractor preview, immutable template snapshots with UTC revision dates, canonical V2 SHA-256 Template IDs, spreadsheet-safe fixed-width CSV export, and print-only sheet styling. Added executable checks for cases 8, 12, 15, 21 and 26.
+- **Result:** Worked. All 17 executable validation cases pass in Node and the browser runner. Browser checks confirmed saving/export readiness, invalid LS quantity rejection, valid CY quantity acceptance, new IDs for immutable edits, and no new revision for estimate-only edits. The 10 unimplemented cases and all 27 independent-verification statuses remain pending.

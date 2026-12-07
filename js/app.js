@@ -13,6 +13,8 @@
     activeTab: "designer"
   };
 
+  global.BidWise.sheet.mountDesigner(state.project, { document: document });
+
   function activateTab(tab, moveFocus) {
     const selectedTab = tab.dataset.tab;
     state.activeTab = selectedTab;

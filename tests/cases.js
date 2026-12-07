@@ -38,6 +38,24 @@
     };
   }
 
+  function templateProject() {
+    return {
+      project: {
+        name: "Road Rehab",
+        bidDueDate: "2026-03-15",
+        instructions: "Return as CSV, not Excel.\nEmail by due date."
+      },
+      items: [
+        { number: "1", description: "Mobilization", unit: "LS", quantity: "1", estimateUnitPrice: 20000 },
+        { number: "2", description: "Asphalt, Phase A\nOverlay Café", unit: "TON", quantity: "800", estimateUnitPrice: 100 }
+      ],
+      alternates: [{ number: "1", description: "Signal upgrades", unit: "EA", quantity: "2", estimateUnitPrice: 500 }],
+      schedules: ["Proposed duration (calendar days)"],
+      checklist: ["Bid bond", "Addenda acknowledged"],
+      templateRevisions: []
+    };
+  }
+
   const checks = {
     1: function (calc) {
       const result = calc.calculateProject(sampleProject());
@@ -124,6 +142,39 @@
       assert(unbalanced.unbalanced.length === 1 &&
         unbalanced.unbalanced[0].bidder === "Unbalanced",
       "A bid high on one item and low on another should be screened as possibly unbalanced.");
+    },
+    8: function (calc, sheet) {
+      const integerQuantity = sheet.validateQuantity("1", "LS");
+      const decimalQuantity = sheet.validateQuantity("1.25", "CY");
+      assert(integerQuantity.valid && decimalQuantity.valid,
+        "Positive whole and supported decimal quantities should be accepted.");
+      assert(!sheet.validateQuantity("0", "LS").valid &&
+        !sheet.validateQuantity("-1", "CY").valid,
+      "Zero and negative quantities must be rejected.");
+      assert(!sheet.validateQuantity("1.5", "LS").valid &&
+        !sheet.validateQuantity("1.234", "CY").valid,
+      "Over-precision quantities must be rejected.");
+    },
+    12: function (calc, sheet) {
+      const project = templateProject();
+      project.project.name = "=SUM(1,2)";
+      project.project.instructions = "@SUM(2)";
+      project.items[0].description = "+unsafe text";
+      project.items[1].description = 'Asphalt, Phase "A"\nOverlay Café';
+      project.items[0].estimateUnitPrice = 9876;
+      const revision = sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
+      const originalName = project.project.name;
+      const codeBeforeExport = sheet.templateCheckCode(revision);
+      const csv = sheet.buildCsv(revision);
+      assert(csv.charCodeAt(0) === 0xFEFF && csv.includes("\r\n"),
+        "CSV must use a UTF-8 BOM and CRLF line endings.");
+      assert(csv.includes("\"'=SUM(1,2)\"") && csv.includes("'@SUM(2)") && csv.includes("'+unsafe text"),
+        "Formula-like text must be prefixed with an apostrophe in the exported representation.");
+      assert(csv.includes('"Asphalt, Phase ""A""\nOverlay Café"'),
+        "CSV fields containing commas, quotes and newlines must be escaped.");
+      assert(!csv.includes("9876") && project.project.name === originalName &&
+        sheet.templateCheckCode(revision) === codeBeforeExport,
+      "Exports must omit estimates and leave original text and Template ID inputs unchanged.");
     },
     18: function (calc) {
       const project = {
@@ -266,6 +317,14 @@
       "Expected Alpha's four factor points.");
       close(alpha.score.score, 92, 0.000001, "Alpha best-value score");
     },
+    26: function (calc, sheet) {
+      assert(!sheet.validateQuantity("1.5", "LS").valid,
+        "An LS quantity of 1.5 must be rejected.");
+      assert(sheet.validateQuantity("1.25", "CY").valid,
+        "A CY quantity of 1.25 must be accepted.");
+      assert(!sheet.validateQuantity("1.234", "CY").valid,
+        "A CY quantity of 1.234 must be rejected.");
+    },
     27: function (calc) {
       const project = {
         items: [{ number: "1", description: "Mobilization", unit: "LS", quantity: 1 }],
@@ -294,6 +353,31 @@
         "Both included adjusted totals should be $120.");
       assert(included.bids.every(function (bid) { return bid.calculatedTotal === bid.subtotal; }),
         "Base calculated totals must remain separate from included alternates.");
+    },
+    15: function (calc, sheet) {
+      const project = templateProject();
+      assert(sheet.templateCheckCode(project) === "AF657BB7E28B",
+        "Canonical V2 serialization must match the documented SHA-256 vector.");
+      const revision = sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
+      assert(revision.templateId.endsWith("-AF657BB7E28B"),
+        "Template ID must carry the canonical V2 check code.");
+    },
+    21: function (calc, sheet) {
+      const project = templateProject();
+      const first = sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
+      const same = sheet.createTemplateRevision(project, "2026-03-15T01:00:00Z");
+      assert(first === same && project.templateRevisions.length === 1 &&
+        first.revisionDate === "20260315",
+      "Unchanged template content must retain its original UTC revision date and ID.");
+      project.items[0].estimateUnitPrice = 22000;
+      assert(sheet.createTemplateRevision(project, "2026-03-15T02:00:00Z") === first &&
+        project.templateRevisions.length === 1,
+      "Engineer estimate changes must not create a template revision.");
+      project.items[0].description = "Mobilization revised";
+      const next = sheet.createTemplateRevision(project, "2026-03-16T00:15:00Z");
+      assert(next.revisionDate === "20260316" && next.templateId !== first.templateId &&
+        first.items[0].description === "Mobilization" && project.templateRevisions.length === 2,
+      "Immutable changes must create a new UTC-dated revision without changing the prior snapshot.");
     }
   };
 

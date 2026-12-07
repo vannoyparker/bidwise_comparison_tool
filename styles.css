@@ -124,6 +124,40 @@ button {
   background: #ffffff15;
 }
 
+.button-primary,
+.button-secondary {
+  min-height: 42px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.button-primary {
+  background: var(--brand);
+  color: #fff;
+}
+
+.button-primary:hover {
+  background: var(--brand-strong);
+}
+
+.button-secondary {
+  border-color: var(--line);
+  background: #fff;
+  color: var(--brand);
+}
+
+.button-secondary:hover {
+  background: #edf2f4;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 main {
   width: min(1440px, 100%);
   min-height: calc(100vh - 146px);
@@ -261,6 +295,176 @@ main {
   line-height: 1.55;
 }
 
+.designer-form,
+.preview-section {
+  margin-top: 1.2rem;
+}
+
+.designer-section {
+  min-width: 0;
+  margin: 0 0 1.1rem;
+  padding: 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface);
+}
+
+.designer-section h3 {
+  margin: 0 0 0.9rem;
+  font-size: 1.05rem;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.form-grid label {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+  color: var(--brand-strong);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.form-span {
+  grid-column: 1 / -1;
+}
+
+.form-grid input,
+.form-grid textarea,
+.editor-table input,
+.editor-table select {
+  width: 100%;
+  min-width: 5rem;
+  padding: 0.6rem 0.65rem;
+  border: 1px solid #b9c8d0;
+  border-radius: 0.35rem;
+  background: #fff;
+  color: var(--ink);
+}
+
+.form-grid textarea {
+  resize: vertical;
+}
+
+.section-heading,
+.designer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.section-heading h3 {
+  margin: 0;
+}
+
+.field-help {
+  display: block;
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.83rem;
+  font-weight: 400;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  margin-top: 0.8rem;
+}
+
+.editor-table,
+.sheet-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.editor-table {
+  min-width: 900px;
+}
+
+.editor-table th,
+.sheet-preview-table th {
+  padding: 0.65rem;
+  background: #edf2f4;
+  color: var(--brand-strong);
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+.editor-table td,
+.sheet-preview-table td {
+  padding: 0.4rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.editor-table td:first-child {
+  width: 5rem;
+}
+
+.row-remove {
+  min-height: 38px;
+}
+
+.status-message {
+  min-height: 1.5rem;
+  margin: 0.75rem 0;
+  line-height: 1.45;
+}
+
+.status-error {
+  color: #872e23;
+}
+
+.status-warning {
+  color: #72521c;
+}
+
+.status-success {
+  color: #225c39;
+}
+
+.designer-actions {
+  flex-wrap: wrap;
+  padding: 0.75rem 0;
+}
+
+.designer-actions p {
+  margin: 0;
+}
+
+.designer-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sheet-preview {
+  overflow-x: auto;
+}
+
+.sheet-preview-heading {
+  margin-bottom: 1rem;
+}
+
+.sheet-preview-heading h3 {
+  margin: 0 0 0.3rem;
+}
+
+.sheet-preview-heading p {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.sheet-preview-table {
+  min-width: 1000px;
+  font-size: 0.78rem;
+}
+
 .app-footer {
   display: flex;
   justify-content: space-between;
@@ -362,20 +566,66 @@ main {
   .app-footer {
     flex-direction: column;
   }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-span {
+    grid-column: auto;
+  }
+
+  .designer-section {
+    padding: 0.85rem;
+  }
+
+  .section-heading {
+    align-items: flex-start;
+  }
+
+  .designer-actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 
 @media print {
-  .app-header,
-  .tabs,
-  .app-footer,
-  .glossary,
-  .scrim {
-    display: none !important;
+  @page {
+    size: letter landscape;
+    margin: 0.5in;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #sheet-preview,
+  #sheet-preview * {
+    visibility: visible !important;
+  }
+
+  #sheet-preview {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    overflow: visible;
+  }
+
+  .sheet-preview-heading p {
+    color: #000;
+  }
+
+  .sheet-preview-table {
+    min-width: 0;
+    font-size: 8pt;
   }
 
   body,
   main {
     min-height: auto;
+    margin: 0;
+    padding: 0;
     background: #fff;
   }
 }
