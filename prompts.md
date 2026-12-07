@@ -295,3 +295,9 @@ Entry format:
 - **Request:** Continue Steps 3–8 from the spec, completing each stage and committing and pushing it after validation. This entry covers Step 8: final verification and release.
 - **Changes:** Added the project README and a GitHub Actions workflow to publish the app to GitHub Pages from the `main` branch.
 - **Result:** All 27 executable cases pass in Node and the browser runner. The sample totals, estimate, crossover, change-order total and revised contract were independently recomputed. Offline asset, tablet-sized viewport and keyboard-navigation checks passed; physical iPad testing and all independent-verification statuses remain pending. The deployment workflow is ready, but both runs failed because the repository has Pages disabled and the workflow token cannot enable it (`Resource not accessible by integration`); the Pages URL still returns HTTP 404. The repository administrator must set **Settings → Pages → Build and deployment → Source: GitHub Actions**, then run the workflow.
+
+## 50 — 2026-12-07
+- **Entered by:** Parker Vannoy
+- **Request:** Pull from GitHub.
+- **Changes:** Pulled Trace Jackson's 11 commits (entries 41–49): build Steps 1–8 (index.html, styles.css, js/calc.js, sheet.js, storage.js, exports.js, app.js, Chart.js in lib/, sample data, tests, README, and a GitHub Pages workflow), plus spec updates for ALTERNATE rows and V2 serialization. Added only this entry.
+- **Result:** Worked. `node tests/run.js` passes all 27 executable cases. Recomputed the V2 case 15 check code independently (AF657BB7E28B, matches). Confirmed in code that the change-order base excludes leveling and that what-if and change-order quantity changes are separate. GitHub Pages still needs the repo owner to set Settings → Pages → Source to GitHub Actions. The spec title still reads "Construction Bid Comparator." All 27 independent-verification statuses remain pending.
