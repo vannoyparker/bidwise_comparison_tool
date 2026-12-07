@@ -21,7 +21,7 @@
 </head>
 <body>
   <main>
-    <p class="eyebrow">Build stage 6</p>
+    <p class="eyebrow">Build stage 7</p>
     <h1>BidWise validation cases</h1>
     <p>Cases are shared with the Node runner. Pending means the feature has not yet been implemented and verified.</p>
     <div id="result" class="result" role="status" aria-live="polite">Loading validation cases…</div>
@@ -30,6 +30,7 @@
   <script src="../js/storage.js"></script>
   <script src="../js/calc.js"></script>
   <script src="../js/sheet.js"></script>
+  <script src="../js/exports.js"></script>
   <script src="cases.js"></script>
   <script>
     (function () {
@@ -52,7 +53,7 @@
         var caseFailed = false;
         if (typeof testCase.test === "function") {
           try {
-            testCase.test(window.BidWise.calc, window.BidWise.sheet, window.BidWise.storage);
+            testCase.test(window.BidWise.calc, window.BidWise.sheet, window.BidWise.storage, window.BidWise.exports);
             casePassed = true;
             passed += 1;
           } catch (error) {

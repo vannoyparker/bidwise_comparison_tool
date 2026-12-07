@@ -844,11 +844,19 @@
       if (price === null) throw new Error("A current eligible unit price is required for item " + change.itemNumber + ".");
       const quantity = numberOrNull(change.quantityChange ?? change.quantity);
       if (quantity === null) throw new TypeError("Quantity change must be a number.");
+      const currentQuantity = numberOrNull(items[index].quantity);
+      if (currentQuantity === null) throw new TypeError("Current quantity for item " + change.itemNumber + " must be a number.");
+      const revisedQuantity = validateItem(
+        Object.assign({}, items[index], { quantity: currentQuantity + quantity }),
+        index,
+        true
+      );
       return {
         itemNumber: String(change.itemNumber),
         description: itemDescription(items[index]),
         unit: items[index].unit,
         quantityChange: quantity,
+        revisedQuantity: revisedQuantity,
         unitPrice: price,
         amount: quantity * price
       };
@@ -858,6 +866,9 @@
       const unitCost = numberOrNull(line.unitCost);
       if (quantity === null || quantity < 0 || unitCost === null || unitCost < 0) {
         throw new RangeError("New-work quantities and unit costs must be nonnegative numbers.");
+      }
+      if (line.unit) {
+        validateItem({ number: "new work", unit: line.unit, quantity: quantity }, 0, true);
       }
       const baseAmount = quantity * unitCost;
       return Object.assign({}, line, {
@@ -875,7 +886,6 @@
     const includedAlternatesTotal = numberOrNull(bid.includedAlternatesTotal) || 0;
     const originalContract = numberOrNull(bid.contractTotal) ??
       (calculatedTotal === null ? null : calculatedTotal + includedAlternatesTotal);
-    if (originalContract === null) throw new Error("A calculated awarded contract total is required.");
     return {
       quantityChanges: quantityChanges,
       quantityChangesTotal: quantityChangesTotal,
@@ -886,7 +896,7 @@
       bond: bond,
       total: total,
       originalContract: originalContract,
-      revisedContract: originalContract + total
+      revisedContract: originalContract === null ? null : originalContract + total
     };
   }
 

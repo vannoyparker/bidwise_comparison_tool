@@ -131,6 +131,8 @@
     renderBids();
     renderImportResults();
     if (["compare", "adjust", "scores"].includes(state.activeTab)) renderAnalysis();
+    if (state.activeTab === "change-orders") renderChangeOrders();
+    if (state.activeTab === "report") renderReport();
     if (message) setWorkspaceStatus(message, status || "success");
   }
 
@@ -281,6 +283,8 @@
       panel.hidden = panel.dataset.panel !== selectedTab;
     });
     if (["compare", "adjust", "scores"].includes(selectedTab)) renderAnalysis();
+    if (selectedTab === "change-orders") renderChangeOrders();
+    if (selectedTab === "report") renderReport();
   }
 
   function setGlossaryOpen(isOpen) {
@@ -678,7 +682,7 @@
 
   function renderBidTotalChart(result) {
     const bidders = resultBids(result).filter(function (bid) {
-      return bid.complete && !bid.outdated && bid.adjustedTotal !== null;
+      return bid.complete && bid.adjustedTotal !== null;
     });
     const values = document.getElementById("bid-total-chart-values");
     values.replaceChildren();
@@ -704,7 +708,10 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        scales: { y: { beginAtZero: true, title: { display: true, text: "Dollars ($)" } } },
+        scales: {
+          x: { title: { display: true, text: "Eligible bidder" } },
+          y: { beginAtZero: true, title: { display: true, text: "Dollars ($)" } }
+        },
         plugins: { legend: { position: "bottom" } }
       }
     });
@@ -983,7 +990,10 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, max: 100, title: { display: true, text: "Weighted points" } } },
+        scales: {
+          x: { stacked: true, title: { display: true, text: "Eligible bidder" } },
+          y: { stacked: true, beginAtZero: true, max: 100, title: { display: true, text: "Weighted points" } }
+        },
         plugins: { legend: { position: "bottom" } }
       }
     });
@@ -1102,6 +1112,737 @@
       ["bid-total-chart", "what-if-chart", "best-value-chart"].forEach(destroyChart);
       setAnalysisStatus("Could not calculate comparison: " + error.message, "error");
     }
+  }
+
+  function changeOrderItemNumber(item, index) {
+    return String(item.number ?? item.itemNo ?? item.id ?? index + 1);
+  }
+
+  function changeOrderValue(value) {
+    return value === null || value === undefined ? "" : String(value);
+  }
+
+  function renderChangeOrderEditor(awarded) {
+    const project = state.project;
+    const editor = document.getElementById("change-order-editor");
+    const awardStatus = document.getElementById("change-order-award-status");
+    const order = project.changeOrder || {};
+    if (!project.award || !project.award.bidder) {
+      editor.hidden = true;
+      awardStatus.textContent = "Record an award before pricing change orders.";
+      awardStatus.className = "status-message status-warning";
+      return;
+    }
+    if (!awarded) {
+      editor.hidden = true;
+      awardStatus.textContent = "The awarded bidder is not eligible for change-order pricing. Review and explicitly include an outdated bid before continuing.";
+      awardStatus.className = "status-message status-error";
+      return;
+    }
+    editor.hidden = false;
+    awardStatus.textContent = "Eligible awarded bidder: " + awarded.bidder +
+      (project.award.date ? " — award date " + project.award.date : "") + ".";
+    awardStatus.className = "status-message status-success";
+    document.getElementById("change-order-source").textContent =
+      "Source template revision: " + (awarded.source.sourceTemplateId || awarded.source.templateId || "Not recorded") +
+      ". Outdated review status: " + (awarded.outdated
+        ? (awarded.source.outdatedReviewStatus || "Reviewed and explicitly included")
+        : "Current revision") + ".";
+    document.getElementById("change-order-markup").value = changeOrderValue(order.markupPercent ?? 0);
+    document.getElementById("change-order-days").value = changeOrderValue(order.addedDays ?? 0);
+    document.getElementById("change-order-daily-cost").value = changeOrderValue(order.dailyCost ?? 0);
+    document.getElementById("change-order-bond").value = changeOrderValue(order.bondPercent ?? 0);
+
+    const changes = new Map((order.quantityChanges || []).map(function (change) {
+      return [String(change.itemNumber), change.quantityChange ?? change.quantity];
+    }));
+    const itemRows = document.getElementById("change-order-item-rows");
+    itemRows.replaceChildren();
+    project.items.forEach(function (item, index) {
+      const number = changeOrderItemNumber(item, index);
+      const row = document.createElement("tr");
+      row.appendChild(makeCell(document, number + " — " + item.description));
+      row.appendChild(makeCell(document, formatNumber(item.quantity) + " " + item.unit));
+      const changeCell = document.createElement("td");
+      const change = document.createElement("input");
+      const integerUnit = ["LS", "EA", "DAY"].includes(String(item.unit).toUpperCase());
+      change.type = "number";
+      change.step = integerUnit ? "1" : "0.01";
+      change.min = String(-Number(item.quantity));
+      change.value = changes.has(number) ? changeOrderValue(changes.get(number)) : "0";
+      change.dataset.changeOrderQuantity = number;
+      change.setAttribute("aria-label", "Signed quantity change for item " + number + " in " + item.unit);
+      changeCell.appendChild(change);
+      row.appendChild(changeCell);
+      const delta = Number(change.value);
+      const revised = Number(item.quantity) + delta;
+      row.appendChild(makeCell(document, Number.isFinite(revised) && revised >= 0
+        ? formatNumber(revised) + " " + item.unit
+        : "Invalid quantity"));
+      const awardedIndex = awarded.source.prices
+        ? awarded.source.prices[index]
+        : awarded.prices[index];
+      row.appendChild(makeCell(document, awardedIndex === null || awardedIndex === undefined
+        ? "N/A — no unchanged matched price"
+        : formatMoney(awardedIndex)));
+      row.appendChild(makeCell(document, Number.isFinite(awardedIndex) && Number.isFinite(delta)
+        ? formatMoney(awardedIndex * delta)
+        : "N/A"));
+      itemRows.appendChild(row);
+    });
+
+    const workRows = document.getElementById("change-order-work-rows");
+    workRows.replaceChildren();
+    (order.newWork || []).forEach(function (line, index) {
+      const row = document.createElement("tr");
+      const descriptionCell = document.createElement("td");
+      const description = document.createElement("input");
+      description.type = "text";
+      description.maxLength = 200;
+      description.value = line.description || "";
+      description.dataset.changeOrderWorkField = "description";
+      description.dataset.changeOrderWorkIndex = String(index);
+      description.setAttribute("aria-label", "New-work description " + (index + 1));
+      descriptionCell.appendChild(description);
+      row.appendChild(descriptionCell);
+      const unitCell = document.createElement("td");
+      const unit = document.createElement("select");
+      unit.dataset.changeOrderWorkField = "unit";
+      unit.dataset.changeOrderWorkIndex = String(index);
+      unit.setAttribute("aria-label", "New-work unit " + (index + 1));
+      global.BidWise.calc.units.forEach(function (unitName) {
+        const option = document.createElement("option");
+        option.value = unitName;
+        option.textContent = unitName;
+        unit.appendChild(option);
+      });
+      unit.value = line.unit || "LS";
+      const integerUnit = ["LS", "EA", "DAY"].includes(unit.value);
+      unitCell.appendChild(unit);
+      row.appendChild(unitCell);
+      [["quantity", "number", integerUnit ? "1" : "0.01"], ["unitCost", "number", "any"]].forEach(function (field) {
+        const cell = document.createElement("td");
+        const input = document.createElement("input");
+        input.type = field[1];
+        input.min = field[0] === "quantity" ? "0" : "0";
+        input.step = field[2];
+        input.value = changeOrderValue(line[field[0]]);
+        input.dataset.changeOrderWorkField = field[0];
+        input.dataset.changeOrderWorkIndex = String(index);
+        input.setAttribute("aria-label", field[0] === "quantity"
+          ? "New-work quantity " + (index + 1)
+          : "New-work unit cost in dollars " + (index + 1));
+        cell.appendChild(input);
+        row.appendChild(cell);
+      });
+      const action = document.createElement("td");
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button-secondary";
+      remove.dataset.removeChangeOrderWork = String(index);
+      remove.textContent = "Remove";
+      action.appendChild(remove);
+      row.appendChild(action);
+      workRows.appendChild(row);
+    });
+    renderChangeOrderBreakdown(awarded);
+  }
+
+  function collectChangeOrderDraft() {
+    const quantityChanges = Array.from(document.querySelectorAll("[data-change-order-quantity]"))
+      .map(function (input) {
+        return { itemNumber: input.dataset.changeOrderQuantity, quantityChange: input.value };
+      })
+      .filter(function (change) { return change.quantityChange !== "" && Number(change.quantityChange) !== 0; });
+    const lineIndexes = Array.from(document.querySelectorAll("[data-change-order-work-index]"))
+      .map(function (input) { return Number(input.dataset.changeOrderWorkIndex); });
+    const newWork = Array.from(new Set(lineIndexes)).sort(function (left, right) { return left - right; })
+      .map(function (index) {
+        function field(name) {
+          const input = document.querySelector('[data-change-order-work-index="' + index + '"][data-change-order-work-field="' + name + '"]');
+          return input ? input.value : "";
+        }
+        return { description: field("description"), unit: field("unit"), quantity: field("quantity"), unitCost: field("unitCost") };
+      });
+    return {
+      quantityChanges: quantityChanges,
+      newWork: newWork,
+      markupPercent: document.getElementById("change-order-markup").value,
+      addedDays: document.getElementById("change-order-days").value,
+      dailyCost: document.getElementById("change-order-daily-cost").value,
+      bondPercent: document.getElementById("change-order-bond").value
+    };
+  }
+
+  function renderChangeOrderBreakdown(awarded) {
+    const tbody = document.getElementById("change-order-breakdown");
+    const summary = document.getElementById("change-order-contract-summary");
+    tbody.replaceChildren();
+    summary.replaceChildren();
+    if (!awarded) return;
+    try {
+      const order = state.project.changeOrder || {};
+      const bidForPricing = Object.assign({}, awarded.source, {
+        eligible: awarded.eligible,
+        outdated: awarded.outdated,
+        calculatedTotal: awarded.calculatedTotal,
+        includedAlternatesTotal: awarded.includedAlternatesTotal,
+        contractTotal: awarded.calculatedTotal === null
+          ? null
+          : awarded.calculatedTotal + awarded.includedAlternatesTotal
+      });
+      const result = global.BidWise.calc.calculateChangeOrder({
+        project: state.project,
+        bid: bidForPricing,
+        items: state.project.items,
+        changeOrder: order
+      });
+      (result.quantityChanges || []).forEach(function (line) {
+        appendChangeOrderRow(tbody, "Item " + line.itemNumber + " quantity change",
+          formatNumber(line.quantityChange) + " " + line.unit + " × " + formatMoney(line.unitPrice) +
+            "; resulting quantity " + formatNumber(line.revisedQuantity) + " " + line.unit,
+          line.amount);
+      });
+      (result.newWork || []).forEach(function (line) {
+        appendChangeOrderRow(tbody, "New work — " + (line.description || "Unspecified"),
+          formatNumber(line.quantity) + " " + (line.unit || "unit") + " × " +
+            formatMoney(line.unitCost) + " with " + formatPercent(Number(order.markupPercent || 0)) + " markup",
+          line.amount);
+      });
+      appendChangeOrderRow(tbody, "Time",
+        formatNumber(order.addedDays || 0, 0) + " calendar days × " + formatMoney(order.dailyCost) + " per day",
+        result.timeTotal);
+      appendChangeOrderRow(tbody, "Subtotal", "Quantity changes + new work + time", result.subtotal);
+      appendChangeOrderRow(tbody, "Bond", formatPercent(Number(order.bondPercent || 0)) + " of positive subtotal", result.bond);
+      appendChangeOrderRow(tbody, "Change order total", "Subtotal + bond", result.total);
+      const originalPercentage = result.originalContract === 0
+        ? null
+        : result.originalContract === null ? null : result.total / result.originalContract * 100;
+      const description = document.createElement("p");
+      description.textContent = "Original contract: " + formatMoney(result.originalContract) +
+        "; change order: " + formatMoney(result.total) +
+        "; revised contract: " + formatMoney(result.revisedContract) +
+        "; change as a percentage of the original contract: " +
+        (originalPercentage === null
+          ? "N/A — " + (result.originalContract === 0 ? "the original contract is $0.00." : "the original contract total is missing.")
+          : formatPercent(originalPercentage)) + ".";
+      summary.appendChild(description);
+      document.getElementById("change-order-status").textContent = "Change-order totals calculated from the eligible awarded bid.";
+      document.getElementById("change-order-status").className = "status-message status-success";
+    } catch (error) {
+      const message = document.getElementById("change-order-status");
+      message.textContent = "Could not calculate change order: " + error.message;
+      message.className = "status-message status-error";
+      appendChangeOrderRow(tbody, "Calculation status", error.message, "N/A");
+    }
+  }
+
+  function appendChangeOrderRow(tbody, component, calculation, amount) {
+    const row = document.createElement("tr");
+    row.appendChild(makeCell(document, component));
+    row.appendChild(makeCell(document, calculation));
+    row.appendChild(makeCell(document, typeof amount === "number" ? formatMoney(amount) : amount));
+    tbody.appendChild(row);
+  }
+
+  function renderChangeOrders() {
+    try {
+      const result = getAnalysisResult();
+      const award = state.project.award;
+      const awarded = award && result.bids.find(function (bid) {
+        return bid.bidder === award.bidder && bid.eligible;
+      });
+      renderChangeOrderEditor(awarded || null);
+    } catch (error) {
+      document.getElementById("change-order-editor").hidden = true;
+      const status = document.getElementById("change-order-award-status");
+      status.textContent = "Could not prepare change-order pricing: " + error.message;
+      status.className = "status-message status-error";
+    }
+  }
+
+  function reportSection(container, title, empty) {
+    const section = document.createElement("section");
+    section.className = "report-page";
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    section.appendChild(heading);
+    if (empty) {
+      const note = document.createElement("p");
+      note.className = "report-not-completed";
+      note.textContent = "Not completed yet.";
+      section.appendChild(note);
+    }
+    container.appendChild(section);
+    return section;
+  }
+
+  function reportTable(parent, headers, rows) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "table-scroll report-table-scroll";
+    const table = document.createElement("table");
+    table.className = "data-table report-table";
+    const head = document.createElement("thead");
+    tableHeaderRow(head, headers);
+    table.appendChild(head);
+    const body = document.createElement("tbody");
+    rows.forEach(function (values) {
+      const row = document.createElement("tr");
+      values.forEach(function (value) { row.appendChild(makeCell(document, value)); });
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    wrapper.appendChild(table);
+    parent.appendChild(wrapper);
+    return table;
+  }
+
+  function reportText(parent, text, className) {
+    const paragraph = document.createElement("p");
+    if (className) paragraph.className = className;
+    paragraph.textContent = text;
+    parent.appendChild(paragraph);
+    return paragraph;
+  }
+
+  function reportNumber(value, unit) {
+    return value === null || value === undefined
+      ? "N/A"
+      : formatNumber(value) + (unit ? " " + unit : "");
+  }
+
+  function reportMoney(value) {
+    return value === null || value === undefined ? "N/A" : formatMoney(value);
+  }
+
+  function reportScore(value, reason) {
+    return value === null || value === undefined
+      ? "N/A" + (reason ? " — " + reason : "")
+      : Number(value).toFixed(1) + " points";
+  }
+
+  function drawReportTotalChart(result) {
+    const bidders = resultBids(result).filter(function (bid) {
+      return bid.complete && bid.adjustedTotal !== null;
+    });
+    drawChart("report-bid-total-chart", {
+      type: "bar",
+      data: {
+        labels: bidders.map(function (bid) { return bid.bidder; }),
+        datasets: [
+          { label: "Adjusted total ($)", data: bidders.map(function (bid) { return bid.adjustedTotal; }), backgroundColor: "#183c52" },
+          { label: "Estimate total ($)", data: bidders.map(function () { return result.estimateTotal; }), backgroundColor: "#bd6b36" }
+        ].concat(result.budget === null ? [] : [
+          { label: "Approved budget ($)", data: bidders.map(function () { return result.budget; }), backgroundColor: "#6c8c75" }
+        ])
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { title: { display: true, text: "Eligible bidder" } },
+          y: { beginAtZero: true, title: { display: true, text: "Dollars ($)" } }
+        },
+        plugins: { title: { display: true, text: "Eligible current-scope bid totals vs. estimate" }, legend: { position: "bottom" } }
+      }
+    });
+  }
+
+  function renderReport(projectResult) {
+    const content = document.getElementById("report-content");
+    content.replaceChildren();
+    try {
+      const result = projectResult || getAnalysisResult();
+      const project = state.project;
+      const bidders = resultBids(result);
+      const outdatedExcluded = result.bids.filter(function (bid) { return bid.outdated && !bid.eligible; });
+      const exportedAt = new Date();
+      const revision = global.BidWise.sheet.currentRevision(project);
+      const templateId = project.currentTemplateId || project.templateId || (revision && revision.templateId) || "Not issued";
+      document.getElementById("report-print-header").textContent =
+        (project.project.name || "Untitled project") + " | Template " + templateId +
+        " | Printed " + exportedAt.toLocaleDateString();
+
+      const summary = reportSection(content, "Summary", !project.items.length && !project.bids.length);
+      reportTable(summary, ["Project detail", "Value"], [
+        ["Project name", project.project.name || "Not entered"],
+        ["Bid due date", project.project.bidDueDate || "Not entered"],
+        ["Print date", exportedAt.toLocaleDateString()],
+        ["Currency", project.project.currency || "USD"],
+        ["Current Template ID", templateId],
+        ["Source template revisions", Array.from(new Set(project.bids.map(function (bid) {
+          return bid.sourceTemplateId || bid.templateId || "Not recorded";
+        }))).join(", ") || "Not recorded"],
+        ["Approved project budget ($)", reportMoney(result.budget)],
+        ["Engineer's estimate total ($)", reportMoney(result.estimateTotal)],
+        ["Flag threshold (%)", reportNumber(result.threshold, "%")],
+        ["Scoring weights (%)", scoreFactors.map(function (factor) {
+          return factor[1] + " " + reportNumber(result.weights[factor[0]], "%");
+        }).join("; ")],
+        ["Eligible bids (count)", String(bidders.length)],
+        ["Outdated bids still excluded (count)", String(outdatedExcluded.length)]
+      ]);
+      reportTable(summary, ["Eligible bidder", "Import status", "Submitted total ($)", "Calculated total ($)",
+        "Leveling ($)", "Included alternates ($)", "Adjusted total ($)", "Vs. estimate ($)",
+        "Vs. estimate (%)", "Vs. budget ($)", "Vs. budget (%)",
+        "Rank", "Best value (points)", "Score status", "Omitted factors", "Completeness (points)",
+        "Risk (points)", "Flags (count)"], bidders.map(function (bid) {
+        return [
+          bid.bidder,
+          bid.source.importStatus || (bid.source.entryType === "typed" ? "Typed" : "Current"),
+          reportMoney(bid.submittedTotal),
+          reportMoney(bid.calculatedTotal),
+          reportMoney(bid.levelingTotal),
+          reportMoney(bid.includedAlternatesTotal),
+          reportMoney(bid.adjustedTotal),
+          reportMoney(bid.estimateComparison.difference),
+          bid.estimatePercentageOfTotal === null ? "N/A — " + (bid.estimateComparison.reason || "estimate is zero or missing") : formatPercent(bid.estimatePercentageOfTotal),
+          reportMoney(bid.budgetComparison.difference),
+          bid.budgetPercentageOfTotal === null ? "N/A — " + (bid.budgetComparison.reason || "budget is zero or missing") : formatPercent(bid.budgetPercentageOfTotal),
+          bid.adjustedRank === null ? "N/A — " + bid.adjustedRankStatus : String(bid.adjustedRank),
+          reportScore(bid.score.score, bid.score.score === null
+            ? Object.keys(bid.score.reasons || {}).map(function (key) { return bid.score.reasons[key]; }).join(" ")
+            : ""),
+          bid.score.status,
+          (bid.score.omittedFactors || []).join(", ") || "None",
+          reportScore(bid.completeness, bid.completeness === null ? "no bid items" : ""),
+          reportScore(bid.risk, bid.risk === null ? "bid is not eligible for current comparisons" : ""),
+          String((bid.flags || []).length)
+        ];
+      }));
+      if (outdatedExcluded.length) {
+        reportText(summary, "Unreviewed outdated bids remain excluded from current comparisons: " +
+          outdatedExcluded.map(function (bid) { return bid.bidder; }).join(", ") + ".");
+      }
+      if (project.award) {
+        const awardedBid = result.bids.find(function (bid) { return bid.bidder === project.award.bidder; });
+        const awardEligibility = awardedBid
+          ? (awardedBid.eligible ? "eligible" : "currently ineligible")
+          : "not present in the current bid list";
+        reportText(summary, "Award: " + project.award.bidder +
+          (project.award.date ? " on " + project.award.date : "") + " (" + awardEligibility + "). " +
+          "Reason: " + (project.award.reason || "Not recorded") + ".");
+        if (awardedBid && awardedBid.eligible && awardedBid.adjustedRank !== null && awardedBid.adjustedRank > 1) {
+          reportText(summary, "Awarded bidder is ranked " + awardedBid.adjustedRank + " on adjusted price.");
+        }
+        const bestCompleteScore = bidders.filter(function (bid) {
+          return bid.score.status === "Complete" && bid.complete;
+        }).sort(function (left, right) { return right.score.score - left.score.score; })[0];
+        if (awardedBid && awardedBid.score.status === "Complete" && bestCompleteScore &&
+            bestCompleteScore.bidder !== awardedBid.bidder) {
+          reportText(summary, "Awarded bidder does not have the highest complete best-value score.");
+        }
+      } else {
+        reportText(summary, "Award decision: not recorded.");
+      }
+      const totalChart = document.createElement("div");
+      totalChart.className = "chart-container report-chart-container";
+      const totalCanvas = document.createElement("canvas");
+      totalCanvas.id = "report-bid-total-chart";
+      totalCanvas.setAttribute("role", "img");
+      totalCanvas.setAttribute("aria-label", "Eligible current-scope bid totals compared with the estimate and budget, in dollars");
+      totalChart.appendChild(totalCanvas);
+      summary.appendChild(totalChart);
+
+      const itemSection = reportSection(content, "1. Item comparison", !result.items.length);
+      if (result.items.length) reportTable(itemSection,
+        ["Item No.", "Description", "Unit", "Quantity", "Estimate unit price ($)", "Estimate amount ($)"]
+          .concat(bidders.flatMap(function (bid) {
+            return [bid.bidder + " match status", bid.bidder + " unit price ($)",
+              bid.bidder + " submitted amount ($)", bid.bidder + " calculated amount ($)",
+              bid.bidder + " leveling adjustment ($)", bid.bidder + " flags and reasons"];
+          })),
+        result.items.map(function (item, index) {
+          const row = [item.number, item.description, item.unit, reportNumber(item.quantity, item.unit),
+            reportMoney(item.estimateUnitPrice), reportMoney(item.estimateAmount)];
+          bidders.forEach(function (bid) {
+            const matchStatus = matchStatusFor(bid, item.number);
+            const priceAvailable = !bid.outdated || matchStatus === "Matched unchanged";
+            const flags = flagsForItem(bid, item.number);
+            row.push(matchStatus,
+              priceAvailable ? reportMoney(bid.prices[index]) : "N/A — " + matchStatus.toLowerCase(),
+              priceAvailable ? reportMoney(bid.submittedAmounts[index]) : "N/A — " + matchStatus.toLowerCase(),
+              priceAvailable ? reportMoney(bid.itemAmounts[index]) : "N/A — " + matchStatus.toLowerCase(),
+              priceAvailable ? reportMoney((bid.itemAmounts[index] === null ? null : bid.itemAmounts[index] + Number((bid.source.leveling || {})[item.number] || 0))) : "N/A",
+              flags.map(function (flag) { return flag.type + ": " + flag.message; }).join(" | ") || "None");
+          });
+          return row;
+        }));
+
+      const flagSection = reportSection(content, "2. Flags and notes", !bidders.length);
+      if (result.flags.length) reportTable(flagSection,
+        ["Bidder", "Item No.", "Item", "Flag type", "Value", "Compared to", "Difference (%)", "Reason", "User note"],
+        result.flags.map(function (flag) {
+          return [flag.bidder || "—", flag.itemNumber || "—", flag.item || "—", flag.type,
+            reportMoney(flag.value), reportMoney(flag.comparedTo),
+            flag.differencePercent === undefined ? "N/A — not a percentage flag" : formatPercent(flag.differencePercent),
+            flag.message, (project.flagNotes || {})[flagKey(flag)] || "None"];
+        }));
+      else if (bidders.length) reportText(flagSection, "No warning flags were generated for the eligible bids.");
+
+      const adjustmentSection = reportSection(content, "3. Adjustments and alternates",
+        !project.items.length && !project.alternates.length);
+      if (project.items.length) reportTable(adjustmentSection,
+        ["Item No.", "Item", "Bidder", "Quantity change scenario", "Leveling adjustment ($)", "What-if quantity"],
+        project.items.flatMap(function (item, index) {
+          return bidders.map(function (bid) {
+            const whatIf = state.whatIfQuantities[item.number] ?? (project.settings.whatIfQuantities || {})[item.number] ?? item.quantity;
+            return [item.number, item.description, bid.bidder,
+              reportNumber(Number(whatIf) - Number(item.quantity), item.unit),
+              reportMoney((bid.source.leveling || {})[item.number] || 0),
+              reportNumber(whatIf, item.unit)];
+          });
+        }));
+      if (project.alternates.length) reportTable(adjustmentSection,
+        ["Alternate No.", "Description", "Unit", "Quantity", "Bidder", "Unit price ($)", "Amount ($)", "In comparison"],
+        project.alternates.flatMap(function (alternate, alternateIndex) {
+          return bidders.map(function (bid) {
+            const price = (bid.source.alternatePrices || [])[alternateIndex];
+            const amount = price === null || price === undefined ? null : Number(price) * Number(alternate.quantity);
+            return [alternate.number, alternate.description, alternate.unit,
+              reportNumber(alternate.quantity, alternate.unit), bid.bidder,
+              reportMoney(price), reportMoney(amount), alternate.included ? "Yes" : "No"];
+          });
+        }));
+      if (project.items.length) {
+        const selectedCrossoverItem = result.items.some(function (item) { return item.number === state.selectedCrossoverItem; })
+          ? state.selectedCrossoverItem
+          : result.items[0].number;
+        const crossover = global.BidWise.calc.calculateCrossovers(project, selectedCrossoverItem);
+        reportTable(adjustmentSection, ["Low bidder before", "Crossover quantity", "Low bidder after"],
+          crossover.crossovers.map(function (entry) {
+            return [entry.lowBefore.join(", "), reportNumber(entry.quantity, entry.unit), entry.lowAfter.join(", ")];
+          }));
+        const chartWrap = document.createElement("div");
+        chartWrap.className = "chart-container report-chart-container";
+        const canvas = document.createElement("canvas");
+        canvas.id = "report-crossover-chart";
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", "Eligible complete bidders' adjusted totals by quantity, in dollars");
+        chartWrap.appendChild(canvas);
+        adjustmentSection.appendChild(chartWrap);
+      }
+
+      const scoreSection = reportSection(content, "4. Scores and breakdowns", !bidders.length);
+      if (bidders.length) reportTable(scoreSection,
+        ["Bidder", "Schedule (calendar days)", "Safety input (points)", "Experience input (points)",
+          "Price points", "Schedule points", "Safety points", "Experience points", "Best value (points)",
+          "Best-value status", "Omitted factors", "Completeness (points)", "Risk (points)", "Risk breakdown"],
+        bidders.map(function (bid) {
+          const score = bid.score;
+          return [bid.bidder, reportNumber(bid.source.scheduleDays ?? bid.source.schedule, "calendar days"),
+            reportNumber(bid.source.safetyPoints, "points"), reportNumber(bid.source.experiencePoints, "points"),
+            score.factors.price === null ? "N/A — " + (score.reasons.price || "not available") : reportScore(score.factors.price),
+            score.factors.schedule === null ? "N/A — " + (score.reasons.schedule || "not available") : reportScore(score.factors.schedule),
+            score.factors.safety === null ? "N/A — " + (score.reasons.safety || "not available") : reportScore(score.factors.safety),
+            score.factors.experience === null ? "N/A — " + (score.reasons.experience || "not available") : reportScore(score.factors.experience),
+            reportScore(score.score), score.status, (score.omittedFactors || []).join(", ") || "None",
+            reportScore(bid.completeness), reportScore(bid.risk),
+            Object.keys(bid.riskBreakdown || {}).map(function (key) { return key + ": " + bid.riskBreakdown[key] + " points"; })];
+        }));
+      const bestValueWrap = document.createElement("div");
+      bestValueWrap.className = "chart-container report-chart-container";
+      const bestValueCanvas = document.createElement("canvas");
+      bestValueCanvas.id = "report-best-value-chart";
+      bestValueCanvas.setAttribute("role", "img");
+      bestValueCanvas.setAttribute("aria-label", "Best-value score points by scoring factor");
+      bestValueWrap.appendChild(bestValueCanvas);
+      scoreSection.appendChild(bestValueWrap);
+
+      const percentSection = reportSection(content, "5. Item percentage comparison", !result.items.length);
+      if (result.items.length) reportTable(percentSection,
+        ["Item No.", "Item", "Unit", "Estimate unit price ($)"].concat(bidders.map(function (bid) {
+          return bid.bidder + " (% from estimate)";
+        })),
+        result.items.map(function (item, index) {
+          return [item.number, item.description, item.unit, reportMoney(item.estimateUnitPrice)].concat(
+            bidders.map(function (bid) {
+              const price = bid.prices[index];
+              if (price === null) return "N/A — no unit price";
+              if (item.estimateUnitPrice === null || item.estimateUnitPrice === 0) {
+                return "N/A — estimate is " + (item.estimateUnitPrice === 0 ? "$0.00" : "missing");
+              }
+              return formatPercent((price - item.estimateUnitPrice) / item.estimateUnitPrice * 100);
+            })
+          );
+        }));
+
+      const changeSection = reportSection(content, "6. Change orders", !project.changeOrder);
+      if (project.changeOrder) {
+        reportTable(changeSection, ["Input", "Value"], [
+          ["Awarded bidder", project.award ? project.award.bidder : "N/A — no award"],
+          ["Quantity changes", (project.changeOrder.quantityChanges || []).map(function (change) {
+            const item = project.items.find(function (candidate) {
+              return String(candidate.number) === String(change.itemNumber);
+            });
+            return "Item " + change.itemNumber + ": " +
+              reportNumber(Number(change.quantityChange), item ? item.unit : "units");
+          }).join("; ") || "None"],
+          ["New work", (project.changeOrder.newWork || []).map(function (line) {
+            return line.description + ": " + reportNumber(Number(line.quantity), line.unit) +
+              " × " + reportMoney(line.unitCost);
+          }).join("; ") || "None"],
+          ["New-work markup (%)", reportNumber(project.changeOrder.markupPercent, "%")],
+          ["Added days (calendar days)", reportNumber(project.changeOrder.addedDays)],
+          ["Daily cost ($ per day)", reportMoney(project.changeOrder.dailyCost)],
+          ["Bond rate (%)", reportNumber(project.changeOrder.bondPercent, "%")]
+        ]);
+        if (project.award) {
+          const awarded = result.bids.find(function (bid) { return bid.bidder === project.award.bidder && bid.eligible; });
+          if (awarded) {
+            const priceBid = Object.assign({}, awarded.source, {
+              eligible: awarded.eligible,
+              outdated: awarded.outdated,
+              calculatedTotal: awarded.calculatedTotal,
+              includedAlternatesTotal: awarded.includedAlternatesTotal,
+              contractTotal: awarded.calculatedTotal === null ? null : awarded.calculatedTotal + awarded.includedAlternatesTotal
+            });
+            try {
+              const changeResult = global.BidWise.calc.calculateChangeOrder({
+                project: project, bid: priceBid, items: project.items, changeOrder: project.changeOrder
+              });
+              reportTable(changeSection, ["Component", "Amount ($)"], [
+                ["Quantity changes", reportMoney(changeResult.quantityChangesTotal)],
+                ["New work with markup", reportMoney(changeResult.newWorkTotal)],
+                ["Time", reportMoney(changeResult.timeTotal)],
+                ["Subtotal", reportMoney(changeResult.subtotal)],
+                ["Bond", reportMoney(changeResult.bond)],
+                ["Change order total", reportMoney(changeResult.total)],
+                ["Original contract", reportMoney(changeResult.originalContract)],
+                ["Revised contract", reportMoney(changeResult.revisedContract)],
+                ["Change as % of original contract", changeResult.originalContract === null || changeResult.originalContract === 0
+                  ? "N/A — " + (changeResult.originalContract === 0 ? "original contract is $0.00" : "original contract total is missing")
+                  : formatPercent(changeResult.total / changeResult.originalContract * 100)]
+              ]);
+            } catch (error) {
+              reportText(changeSection, "Change-order calculation unavailable: " + error.message);
+            }
+          } else {
+            reportText(changeSection, "Change-order pricing is blocked because the awarded bid is not currently eligible.");
+          }
+        }
+      }
+
+      const importSection = reportSection(content, "7. Import and revision history",
+        !project.bids.length && !state.importResults.length && !(project.templateRevisions || []).length);
+      if (project.bids.length) reportTable(importSection,
+        ["Bidder", "Source file", "Source Template ID/revision", "Import status", "Outdated review status",
+          "Original submitted total ($)", "Reconstructed original-revision total ($)",
+          "Current matched-items subtotal ($)", "Current-scope calculated total ($)", "Item matches and differences"],
+        result.bids.map(function (bid) {
+          const source = bid.source;
+          const differences = (source.outdatedDifferences || []).map(function (difference) {
+            return difference.recordType + " " + difference.number + ": " + difference.status +
+              (difference.currentDescription ? " → " + difference.currentDescription : "");
+          }).concat((source.itemMatches || []).map(function (match) {
+            return "Item " + match.number + ": " + match.status;
+          })).join("; ") || "No item differences";
+          return [bid.bidder, source.sourceFileName || "Typed entry",
+            source.sourceTemplateId || source.templateId || "Not recorded",
+            source.importStatus || (source.entryType === "typed" ? "Typed" : "Current"),
+            bid.outdated ? (source.outdatedReviewStatus || (bid.eligible ? "Reviewed and included" : "Review pending")) : "Not outdated",
+            reportMoney(bid.submittedTotal), reportMoney(bid.reconstructedOriginalTotal),
+            reportMoney(bid.matchedItemsSubtotal), reportMoney(bid.calculatedTotal), differences];
+        }));
+      if (state.importResults.length) reportTable(importSection,
+        ["File", "Bidder", "Source Template ID/revision", "Result", "Outdated review", "Problems"],
+        state.importResults.map(function (importResult) {
+          return [importResult.fileName, importResult.bid && importResult.bid.bidder || "Not identified",
+            importResult.bid && importResult.bid.sourceTemplateId || "Not recorded",
+            importResult.status, importResult.bid && importResult.bid.outdated
+              ? (importResult.bid.outdatedReviewStatus || "Review pending") : "Not outdated",
+            (importResult.problems || []).map(function (problem) {
+              return [problem.row ? "Row " + problem.row : "", problem.column || "", problem.message, problem.fix || ""]
+                .filter(Boolean).join(" ");
+            }).join("; ") || "None"];
+        }));
+      if (project.templateRevisions && project.templateRevisions.length) reportTable(importSection,
+        ["Revision date (UTC)", "Template ID", "Project name", "Base items (count)", "Alternates (count)"],
+        project.templateRevisions.map(function (entry) {
+          return [entry.createdAt || entry.revisionDate || "Not recorded", entry.templateId || "Not recorded",
+            entry.projectName || "Not recorded", String((entry.items || []).length), String((entry.alternates || []).length)];
+        }));
+
+      drawReportTotalChart(result);
+      drawReportScoreChart(bidders, result.weights);
+      drawReportCrossoverChart(result);
+      document.getElementById("report-status").textContent =
+        "Report ready: a summary and seven detail sections are available for printing.";
+      document.getElementById("report-status").className = "status-message status-success";
+    } catch (error) {
+      ["report-bid-total-chart", "report-crossover-chart", "report-best-value-chart"].forEach(destroyChart);
+      const errorMessage = document.createElement("p");
+      errorMessage.className = "status-message status-error";
+      errorMessage.textContent = "Could not build the report: " + error.message;
+      content.appendChild(errorMessage);
+      document.getElementById("report-status").textContent = "Report generation failed: " + error.message;
+      document.getElementById("report-status").className = "status-message status-error";
+    }
+  }
+
+  function drawReportScoreChart(bidders, weights) {
+    const complete = bidders.filter(function (bid) { return bid.complete && bid.score.status === "Complete"; });
+    drawChart("report-best-value-chart", {
+      type: "bar",
+      data: {
+        labels: complete.map(function (bid) { return bid.bidder; }),
+        datasets: scoreFactors.map(function (factor, index) {
+          return {
+            label: factor[1] + " contribution (points)",
+            data: complete.map(function (bid) { return bid.score.factors[factor[0]] * weights[factor[0]] / 100; }),
+            backgroundColor: ["#183c52", "#bd6b36", "#6c8c75", "#8268a5"][index]
+          };
+        })
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { stacked: true, title: { display: true, text: "Eligible bidder" } },
+          y: { stacked: true, beginAtZero: true, max: 100, title: { display: true, text: "Weighted points" } }
+        },
+        plugins: { title: { display: true, text: "Complete best-value score breakdown" }, legend: { position: "bottom" } }
+      }
+    });
+  }
+
+  function drawReportCrossoverChart(result) {
+    const itemNumber = result.items.some(function (item) { return item.number === state.selectedCrossoverItem; })
+      ? state.selectedCrossoverItem
+      : (result.items[0] && result.items[0].number);
+    if (!itemNumber) {
+      destroyChart("report-crossover-chart");
+      return;
+    }
+    const itemIndex = result.items.findIndex(function (item) { return item.number === itemNumber; });
+    const item = result.items[itemIndex];
+    const candidates = resultBids(result).filter(function (bid) {
+      return bid.complete && bid.adjustedTotal !== null && bid.prices[itemIndex] !== null;
+    });
+    const maxQuantity = Math.max(1, Number(item.quantity) * 2);
+    const labels = Array.from({ length: 11 }, function (_, index) { return maxQuantity * index / 10; });
+    drawChart("report-crossover-chart", {
+      type: "line",
+      data: {
+        labels: labels.map(function (quantity) { return formatNumber(quantity) + " " + item.unit; }),
+        datasets: candidates.map(function (bid, index) {
+          const base = bid.adjustedTotal - bid.prices[itemIndex] * Number(item.quantity);
+          return {
+            label: bid.bidder + " adjusted total ($)",
+            data: labels.map(function (quantity) { return base + bid.prices[itemIndex] * quantity; }),
+            borderColor: ["#183c52", "#bd6b36", "#6c8c75", "#8268a5"][index % 4],
+            tension: 0.1
+          };
+        })
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { x: { title: { display: true, text: "Quantity (" + item.unit + ")" } },
+          y: { title: { display: true, text: "Adjusted total ($)" } } },
+        plugins: { title: { display: true, text: "Eligible bidder totals by quantity for item " + item.number }, legend: { position: "bottom" } }
+      }
+    });
   }
 
   function parseOptionalNumber(value) {
@@ -1604,6 +2345,89 @@
     }
   }
 
+  function saveChangeOrderDraft() {
+    state.project.changeOrder = collectChangeOrderDraft();
+    markProjectChanged();
+    const status = document.getElementById("change-order-status");
+    status.textContent = "Change-order draft saved. Recalculate to refresh totals.";
+    status.className = "status-message status-warning";
+  }
+
+  function addChangeOrderWorkLine() {
+    const order = document.getElementById("change-order-editor").hidden
+      ? Object.assign({ quantityChanges: [], newWork: [] }, state.project.changeOrder || {})
+      : collectChangeOrderDraft();
+    order.newWork = order.newWork || [];
+    order.newWork.push({ description: "", unit: "LS", quantity: "", unitCost: "" });
+    state.project.changeOrder = order;
+    markProjectChanged();
+    renderChangeOrders();
+  }
+
+  function removeChangeOrderWorkLine(index) {
+    const order = collectChangeOrderDraft();
+    order.newWork.splice(index, 1);
+    state.project.changeOrder = order;
+    markProjectChanged();
+    renderChangeOrders();
+  }
+
+  function safeExportStem(value) {
+    return String(value || "bidwise").trim().toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "bidwise";
+  }
+
+  function downloadCsvExport(kind) {
+    const status = document.getElementById("report-status");
+    try {
+      if (!global.Blob || !global.URL || typeof global.URL.createObjectURL !== "function") {
+        throw new Error("CSV downloads are not supported by this browser.");
+      }
+      const result = getAnalysisResult();
+      const files = global.BidWise.exports.createExports(
+        state.project, result, global.BidWise.sheet, new Date().toISOString()
+      );
+      const labels = {
+        comparison: "comparison",
+        flags: "flags",
+        scores: "scores"
+      };
+      const content = files[kind];
+      if (!content) throw new Error("Unknown CSV export type: " + kind);
+      const blob = new global.Blob([content], { type: "text/csv;charset=utf-8" });
+      const url = global.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = safeExportStem(state.project.project.name) + "-" + labels[kind] + ".csv";
+      anchor.hidden = true;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      global.setTimeout(function () { global.URL.revokeObjectURL(url); }, 1000);
+      status.textContent = "Downloaded " + anchor.download + ".";
+      status.className = "status-message status-success";
+    } catch (error) {
+      status.textContent = "Could not export " + kind + " CSV: " + error.message;
+      status.className = "status-message status-error";
+    }
+  }
+
+  function printComparisonReport() {
+    renderReport();
+    const status = document.getElementById("report-status");
+    if (status.className.indexOf("status-error") !== -1) return;
+    try {
+      document.body.classList.add("printing-report");
+      global.print();
+      global.setTimeout(function () { document.body.classList.remove("printing-report"); }, 250);
+    } catch (error) {
+      document.body.classList.remove("printing-report");
+      status.textContent = "Could not open the print dialog: " + error.message;
+      status.className = "status-message status-error";
+    }
+  }
+
   tabs.forEach(function (tab, index) {
     tab.addEventListener("click", function () {
       activateTab(tab, false);
@@ -1681,6 +2505,29 @@
     state.selectedCrossoverItem = event.currentTarget.value;
     renderAnalysis();
   });
+  document.getElementById("add-change-order-work").addEventListener("click", addChangeOrderWorkLine);
+  document.getElementById("calculate-change-order").addEventListener("click", function () {
+    saveChangeOrderDraft();
+    renderChangeOrders();
+  });
+  document.getElementById("change-order-work-rows").addEventListener("click", function (event) {
+    const button = event.target.closest("[data-remove-change-order-work]");
+    if (button) removeChangeOrderWorkLine(Number(button.dataset.removeChangeOrderWork));
+  });
+  document.getElementById("change-order-editor").addEventListener("change", function (event) {
+    const target = event.target;
+    if (target.matches("[data-change-order-quantity], [data-change-order-work-field], #change-order-markup, #change-order-days, #change-order-daily-cost, #change-order-bond")) {
+      if (target.matches('[data-change-order-work-field="unit"]')) {
+        const quantity = target.closest("tr").querySelector('[data-change-order-work-field="quantity"]');
+        quantity.step = ["LS", "EA", "DAY"].includes(target.value) ? "1" : "0.01";
+      }
+      saveChangeOrderDraft();
+    }
+  });
+  document.getElementById("print-report").addEventListener("click", printComparisonReport);
+  document.getElementById("export-comparison-csv").addEventListener("click", function () { downloadCsvExport("comparison"); });
+  document.getElementById("export-flags-csv").addEventListener("click", function () { downloadCsvExport("flags"); });
+  document.getElementById("export-scores-csv").addEventListener("click", function () { downloadCsvExport("scores"); });
   document.getElementById("flag-filter-bidder").addEventListener("change", function () {
     try {
       renderFlagRows(getAnalysisResult());

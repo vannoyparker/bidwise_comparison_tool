@@ -143,6 +143,29 @@
       assert(result.total === 9639, "Change order total should be $9,639.");
       assert(result.originalContract === 127500, "Leveling must not change the original contract amount.");
       assert(result.revisedContract === 137139, "Revised contract should be $137,139.");
+      [
+        { itemNumber: "2", quantityChange: -1001 },
+        { itemNumber: "1", quantityChange: 0.5 }
+      ].forEach(function (change) {
+        let rejected = false;
+        try {
+          calc.calculateChangeOrder({
+            bid: { bidder: "Alpha", prices: [18000, 11, 29, 105], calculatedTotal: 127500 },
+            items: sampleProject().items,
+            changeOrder: { quantityChanges: [change] }
+          });
+        } catch (error) {
+          rejected = true;
+        }
+        assert(rejected, "Change orders must reject negative resulting quantities and invalid unit precision.");
+      });
+      const noContract = calc.calculateChangeOrder({
+        bid: { bidder: "No total", prices: [100] },
+        items: [{ number: "1", description: "Work", unit: "LS", quantity: 1 }],
+        changeOrder: { quantityChanges: [{ itemNumber: "1", quantityChange: 0 }] }
+      });
+      assert(noContract.total === 0 && noContract.originalContract === null && noContract.revisedContract === null,
+        "A missing original contract total must not prevent pricing; the revised total remains N/A.");
     },
     5: function (calc, sheet) {
       const sample = sampleProject();
@@ -431,6 +454,84 @@
         imported.outdatedDifferences.some(function (row) { return row.number === "4" && row.status === "Deleted"; }) &&
         imported.outdatedDifferences.some(function (row) { return row.number === "3" && row.status === "Unmatched"; }),
       "Deleted and unmatched historical rows must be retained for review but never mapped.");
+    },
+    14: function (calc, sheet, storage, exportsApi) {
+      const project = sampleProject();
+      project.project.name = "=Unsafe Project";
+      project.currentTemplateId = "RFB-CURRENT";
+      project.bids.forEach(function (bid, index) {
+        bid.sourceFileName = bid.bidder + ".csv";
+        bid.sourceTemplateId = "RFB-CURRENT";
+        bid.importStatus = "Accepted";
+        bid.leveling = index === 0 ? { "1": -3 } : {};
+      });
+      project.bids.push({
+        bidder: "Old Bidder",
+        sourceFileName: "old.csv",
+        sourceTemplateId: "RFB-OLD",
+        importStatus: "Accepted",
+        outdated: true,
+        prices: [1, 2, 3, 4],
+        submittedTotal: 10
+      });
+      const result = calc.calculateProject(project);
+      const files = exportsApi.createExports(project, result, sheet, "2026-03-16T12:00:00.000Z");
+      const comparison = sheet.parseCsv(files.comparison);
+      const flags = sheet.parseCsv(files.flags);
+      const scores = sheet.parseCsv(files.scores);
+      assert(files.comparison.charCodeAt(0) === 0xFEFF && files.comparison.includes("\r\n"),
+        "Comparison CSV must use a UTF-8 BOM and CRLF rows.");
+      assert(comparison[0].includes("Alpha — Unit Price ($)") &&
+        comparison[0].includes("Alpha — Current-Scope Calculated Total ($)"),
+      "Comparison CSV must include bidder-prefixed price and total fields.");
+      assert(comparison[1][1] === "'=Unsafe Project" && comparison[1][26] === "-3",
+        "Comparison CSV must neutralize formula-like text and preserve signed numeric adjustments.");
+      assert(comparison[comparison.length - 1][0] === "TOTAL" &&
+        comparison.every(function (row) { return row.length === comparison[0].length; }),
+      "Comparison CSV must use equal-width item and TOTAL rows.");
+      assert(!comparison[0].some(function (header) { return header.indexOf("Old Bidder") === 0; }),
+        "Unreviewed outdated bids must be excluded from comparison exports.");
+      assert(flags[0].join(",") === "Bidder,Item No.,Item,Flag Type,Value,Compared To,Difference (%),Message,Note",
+        "Flags CSV must include the specified columns.");
+      const missingSchedule = flags.find(function (row) { return row[3] === "Missing schedule"; });
+      assert(missingSchedule && missingSchedule[4] === "" && missingSchedule[5] === "" &&
+        missingSchedule[6] === "",
+      "Flags CSV must leave structurally inapplicable numeric values blank.");
+      assert(scores.some(function (row) { return row[0] === "Old Bidder" && row[5] === "" && row[6] === ""; }),
+        "Scores CSV must retain unreviewed outdated bids with blank comparison and schedule fields.");
+      assert(scores[0].includes("Awarded (Yes/No)"), "Scores CSV must include award status.");
+    },
+    17: function (calc) {
+      const project = { currentTemplateId: "RFB-CURRENT" };
+      const bid = {
+        bidder: "Old bidder",
+        sourceTemplateId: "RFB-OLD",
+        outdated: true,
+        prices: [100],
+        calculatedTotal: 100,
+        outdatedReviewed: false,
+        outdatedIncluded: false
+      };
+      let blocked = false;
+      try {
+        calc.calculateChangeOrder({
+          project: project,
+          bid: bid,
+          items: [{ number: "1", description: "Work", unit: "LS", quantity: 1 }],
+          changeOrder: { quantityChanges: [{ itemNumber: "1", quantityChange: 1 }] }
+        });
+      } catch (error) {
+        blocked = error.message.includes("eligible");
+      }
+      assert(blocked, "Change-order pricing must block an unreviewed outdated bid.");
+      bid.outdatedReviewed = true;
+      bid.outdatedIncluded = true;
+      assert(calc.calculateChangeOrder({
+        project: project,
+        bid: bid,
+        items: [{ number: "1", description: "Work", unit: "LS", quantity: 1 }],
+        changeOrder: { quantityChanges: [{ itemNumber: "1", quantityChange: 1 }] }
+      }).total === 100, "Explicitly reviewed and included outdated bids may be used.");
     },
     22: function (calc) {
       const current = oneItemProject([100, 100, 100], null);

@@ -10,6 +10,7 @@
   <script src="js/storage.js"></script>
   <script src="js/calc.js"></script>
   <script src="js/sheet.js"></script>
+  <script src="js/exports.js"></script>
   <script defer src="js/app.js"></script>
 </head>
 <body>
@@ -221,7 +222,7 @@
       </section>
       <section class="designer-section chart-card" aria-labelledby="bid-total-chart-heading">
         <h3 id="bid-total-chart-heading">Bid totals vs. estimate</h3>
-        <p class="field-help">Eligible complete current-scope adjusted totals; outdated or incomplete totals are not treated as comparable.</p>
+        <p class="field-help">Eligible complete current-scope adjusted totals are shown. Unreviewed outdated and incomplete totals are excluded; reviewed outdated bids are never highlighted as current-revision low bidders.</p>
         <div class="chart-container"><canvas id="bid-total-chart" role="img" aria-label="Bid totals compared with the estimate and project budget"></canvas></div>
         <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Adjusted total ($)</th><th scope="col">Estimate total ($)</th><th scope="col">Budget ($)</th></tr></thead><tbody id="bid-total-chart-values"></tbody></table></div>
       </section>
@@ -300,13 +301,47 @@
     </section>
 
     <section class="workspace" id="panel-change-orders" role="tabpanel" aria-labelledby="tab-change-orders" data-panel="change-orders" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">6</span><div><p class="eyebrow">After award</p><h2>Change Orders</h2><p>Price a change order using the eligible awarded bidder's unit prices.</p></div></div>
-      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>No award recorded</h3><p>Record an award before pricing change orders.</p></div>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">7</span><div><p class="eyebrow">Build stage 7 of 8</p><h2>Change Orders</h2><p>Price a change order using the eligible awarded bidder's unit prices. Changes never overwrite the bid-sheet quantities.</p></div></div>
+      <section class="designer-section">
+        <h3>Awarded bidder</h3>
+        <p id="change-order-award-status" class="status-message" role="status" aria-live="polite">Record an award before pricing change orders.</p>
+        <div id="change-order-editor" hidden>
+          <p id="change-order-source" class="field-help"></p>
+          <h4>Existing item quantity changes</h4>
+          <p class="field-help">Enter signed quantity changes. Reductions cannot take an item's resulting quantity below zero or exceed its allowed unit precision.</p>
+          <div class="table-scroll"><table class="editor-table"><thead><tr><th scope="col">Item</th><th scope="col">Current quantity</th><th scope="col">Quantity change</th><th scope="col">Resulting quantity</th><th scope="col">Awarded unit price ($)</th><th scope="col">Change amount ($)</th></tr></thead><tbody id="change-order-item-rows"></tbody></table></div>
+          <div class="section-heading"><h4>New work</h4><button class="button button-secondary" id="add-change-order-work" type="button">Add new-work line</button></div>
+          <div class="table-scroll"><table class="editor-table"><thead><tr><th scope="col">Description</th><th scope="col">Unit</th><th scope="col">Quantity</th><th scope="col">Unit cost ($)</th><th scope="col">Action</th></tr></thead><tbody id="change-order-work-rows"></tbody></table></div>
+          <div class="form-grid">
+            <label>New-work markup (%)<input id="change-order-markup" type="number" min="0" max="100" step="any"></label>
+            <label>Added days (calendar days)<input id="change-order-days" type="number" min="0" max="3650" step="1"></label>
+            <label>Daily cost ($ per day)<input id="change-order-daily-cost" type="number" min="0" step="any"></label>
+            <label>Bond rate (%)<input id="change-order-bond" type="number" min="0" max="100" step="any"></label>
+          </div>
+          <button class="button button-primary" id="calculate-change-order" type="button">Calculate and save change order</button>
+          <p id="change-order-status" class="status-message" role="status" aria-live="polite"></p>
+          <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Component</th><th scope="col">Calculation</th><th scope="col">Amount ($)</th></tr></thead><tbody id="change-order-breakdown"></tbody></table></div>
+          <div id="change-order-contract-summary" class="analysis-notes"></div>
+        </div>
+      </section>
     </section>
 
     <section class="workspace" id="panel-report" role="tabpanel" aria-labelledby="tab-report" data-panel="report" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">7</span><div><p class="eyebrow">Document the comparison</p><h2>Report</h2><p>Print or export the comparison details completed so far.</p></div></div>
-      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>Report not yet available</h3><p>Report and export tools will be added in a later stage.</p></div>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">7</span><div><p class="eyebrow">Build stage 7 of 8</p><h2>Report</h2><p>Review and print the project summary and seven detail sections, or download spreadsheet-safe CSV exports.</p></div></div>
+      <section class="designer-section report-controls" aria-label="Report actions">
+        <div class="designer-actions">
+          <p id="report-status" class="status-message" role="status" aria-live="polite">The report includes the project data currently available.</p>
+          <div>
+            <button class="button button-primary" id="print-report" type="button">Print report</button>
+            <button class="button button-secondary" id="export-comparison-csv" type="button">Export comparison CSV</button>
+            <button class="button button-secondary" id="export-flags-csv" type="button">Export flags CSV</button>
+            <button class="button button-secondary" id="export-scores-csv" type="button">Export scores CSV</button>
+          </div>
+        </div>
+      </section>
+      <div id="report-content" class="report-document" aria-live="polite"></div>
+      <div class="report-print-header" id="report-print-header" aria-hidden="true"></div>
+      <div class="report-print-footer" aria-hidden="true">The award decision was made by the user, not the app. <span>Page <span class="page-number"></span> of <span class="page-count"></span></span></div>
     </section>
   </main>
 
