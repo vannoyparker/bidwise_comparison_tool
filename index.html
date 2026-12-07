@@ -119,8 +119,61 @@
     </section>
 
     <section class="workspace" id="panel-entry" role="tabpanel" aria-labelledby="tab-entry" data-panel="entry" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">2</span><div><p class="eyebrow">Bid intake</p><h2>Bid Entry</h2><p>Import returned bid sheets or enter bid prices by hand.</p></div></div>
-      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>No bids entered</h3><p>Bid intake becomes available after the bid sheet and import stages are built.</p></div>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">4</span><div><p class="eyebrow">Build stage 4 of 8</p><h2>Bid Entry</h2><p>Import returned CSV sheets or enter bidder prices by hand. Outdated bids stay excluded until you review their item matches.</p></div></div>
+      <section class="designer-section" aria-labelledby="csv-import-heading">
+        <h3 id="csv-import-heading">Import a returned bid sheet</h3>
+        <label class="file-picker">Choose a CSV file
+          <input id="bid-file" type="file" accept=".csv,text/csv">
+        </label>
+        <p id="import-status" class="status-message" role="status" aria-live="polite">Save a template revision before importing returned sheets.</p>
+        <div id="bidder-name-panel" class="duplicate-panel" hidden>
+          <label>Bidder name (1–100 characters)
+            <input id="missing-bidder-name" type="text" maxlength="100" required>
+          </label>
+          <div class="designer-actions">
+            <button class="button button-primary" id="save-bidder-name" type="button">Continue import</button>
+            <button class="button button-secondary" id="cancel-bidder-name" type="button">Cancel import</button>
+          </div>
+        </div>
+        <div id="duplicate-panel" class="duplicate-panel" hidden>
+          <p id="duplicate-message"></p>
+          <label>Existing bid to replace
+            <select id="duplicate-existing"></select>
+          </label>
+          <div class="designer-actions">
+            <button class="button button-secondary" id="keep-duplicate" type="button">Keep both</button>
+            <button class="button button-primary" id="replace-duplicate" type="button">Replace selected bid</button>
+            <button class="button button-secondary" id="cancel-duplicate" type="button">Cancel import</button>
+          </div>
+        </div>
+        <div id="import-results" aria-live="polite"></div>
+      </section>
+      <section class="designer-section" aria-labelledby="typed-bid-heading">
+        <h3 id="typed-bid-heading">Enter a bid by hand</h3>
+        <form id="typed-bid-form">
+          <div class="form-grid">
+            <label>Bidder name<input id="typed-bidder" type="text" maxlength="100" required></label>
+            <label>Bid date<input id="typed-bid-date" type="date"></label>
+            <label>Proposed duration (calendar days)<input id="typed-schedule" type="number" min="0" max="3650" step="1"></label>
+            <label>Submitted total ($)<input id="typed-total" type="number" min="0" step="any"></label>
+          </div>
+          <h4>Base bid prices</h4>
+          <div class="table-scroll"><table class="editor-table"><thead><tr><th scope="col">Item</th><th scope="col">Unit</th><th scope="col">Quantity</th><th scope="col">Unit Price ($)</th></tr></thead><tbody id="typed-item-rows"></tbody></table></div>
+          <div id="typed-alternate-section">
+            <h4>Alternate prices</h4>
+            <div class="table-scroll"><table class="editor-table"><thead><tr><th scope="col">Alternate</th><th scope="col">Unit</th><th scope="col">Quantity</th><th scope="col">Unit Price ($)</th></tr></thead><tbody id="typed-alternate-rows"></tbody></table></div>
+          </div>
+          <div id="typed-checklist-section">
+            <h4>Checklist responses</h4>
+            <div class="table-scroll"><table class="editor-table"><thead><tr><th scope="col">Checklist item</th><th scope="col">Response</th></tr></thead><tbody id="typed-checklist-rows"></tbody></table></div>
+          </div>
+          <button class="button button-primary" type="submit">Add typed bid</button>
+        </form>
+      </section>
+      <section class="designer-section" aria-labelledby="stored-bids-heading">
+        <h3 id="stored-bids-heading">Bids in this project</h3>
+        <div id="bid-list"></div>
+      </section>
     </section>
 
     <section class="workspace" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" data-panel="compare" tabindex="0" hidden>

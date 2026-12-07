@@ -269,9 +269,86 @@
     return /^[\t\r\n ]*[=+\-@]/.test(text) ? "'" + text : text;
   }
 
-  function csvCell(value) {
-    const text = formulaSafe(value);
+  function csvCell(value, spreadsheetSafe) {
+    const text = spreadsheetSafe === false ? String(value ?? "") : formulaSafe(value);
     return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  }
+
+  function serializeCsvRows(rows, spreadsheetSafe) {
+    return "\uFEFF" + rows.map(function (row) {
+      return row.map(function (cell) { return csvCell(cell, spreadsheetSafe); }).join(",");
+    }).join("\r\n") + "\r\n";
+  }
+
+  function parseCsv(text) {
+    const source = String(text ?? "").replace(/^\uFEFF/, "");
+    const rows = [];
+    let row = [];
+    let field = "";
+    let quoted = false;
+    let quoteClosed = false;
+
+    function finishField() {
+      row.push(field);
+      field = "";
+      quoteClosed = false;
+    }
+
+    function finishRow() {
+      finishField();
+      if (row.some(function (cell) { return cell !== ""; })) rows.push(row);
+      row = [];
+    }
+
+    for (let index = 0; index < source.length; index += 1) {
+      const character = source[index];
+      if (quoted) {
+        if (character === '"') {
+          if (source[index + 1] === '"') {
+            field += '"';
+            index += 1;
+          } else {
+            quoted = false;
+            quoteClosed = true;
+          }
+        } else {
+          field += character;
+        }
+        continue;
+      }
+
+      if (quoteClosed) {
+        if (character === ",") finishField();
+        else if (character === "\n") finishRow();
+        else if (character === "\r" && source[index + 1] === "\n") {
+          finishRow();
+          index += 1;
+        } else {
+          throw new SyntaxError("Unexpected character after a quoted CSV field at record " + (rows.length + 1) + ".");
+        }
+        continue;
+      }
+
+      if (character === '"') {
+        if (field !== "") throw new SyntaxError("Unexpected quote in an unquoted CSV field at record " + (rows.length + 1) + ".");
+        quoted = true;
+      } else if (character === ",") {
+        finishField();
+      } else if (character === "\n") {
+        finishRow();
+      } else if (character === "\r" && source[index + 1] === "\n") {
+        finishRow();
+        index += 1;
+      } else if (character === "\r") {
+        throw new SyntaxError("A carriage return must be followed by a line feed at record " + (rows.length + 1) + ".");
+      } else {
+        field += character;
+      }
+    }
+    if (quoted) throw new SyntaxError("Unclosed quoted CSV field at record " + (rows.length + 1) + ".");
+    if (quoteClosed || field !== "" || row.length) finishRow();
+    while (rows.length && rows[rows.length - 1].every(function (cell) { return cell === ""; })) rows.pop();
+    return rows;
   }
 
   function csvRows(revision) {
@@ -300,9 +377,465 @@
 
   function buildCsv(revision) {
     if (!revision || !revision.templateId) throw new Error("Save a valid template revision before exporting the sheet.");
-    return "\uFEFF" + csvRows(revision).map(function (row) {
-      return row.map(csvCell).join(",");
-    }).join("\r\n") + "\r\n";
+    return serializeCsvRows(csvRows(revision));
+  }
+
+  function problem(row, column, field, message, expected, received, fix) {
+    return {
+      row: row,
+      column: column,
+      field: field,
+      message: message,
+      expected: expected,
+      received: received,
+      fix: fix || "Correct this value and import the CSV again."
+    };
+  }
+
+  function rejectImport(filename, problems) {
+    return { status: "Rejected", fileName: filename, bid: null, problems: problems, duplicates: [] };
+  }
+
+  function safeCellMatches(received, expected) {
+    return received === expected || received === formulaSafe(expected);
+  }
+
+  function validateSheetRows(revision, rows) {
+    const expectedRows = csvRows(revision);
+    const problems = [];
+    if (rows.length !== expectedRows.length) {
+      problems.push(problem(
+        null, null, "Layout",
+        "The number or order of rows does not match the saved template revision.",
+        expectedRows.length - 1 + " data rows", rows.length - 1 + " data rows"
+      ));
+      return problems;
+    }
+
+    rows.forEach(function (actual, rowIndex) {
+      const expected = expectedRows[rowIndex];
+      if (actual.length !== HEADER.length) {
+        problems.push(problem(rowIndex + 1, null, "Layout",
+          "Every CSV record must have exactly eight columns.",
+          HEADER.length + " columns", actual.length + " columns"));
+        return;
+      }
+      const recordType = expected[0];
+      const editable = recordType === "ITEM" || recordType === "ALTERNATE"
+        ? new Set([5, 6])
+        : ["BIDDER", "TOTAL", "SCHEDULE", "CHECKLIST"].includes(recordType)
+          ? new Set([7])
+          : new Set();
+      expected.forEach(function (value, columnIndex) {
+        if (editable.has(columnIndex)) return;
+        if (!safeCellMatches(actual[columnIndex], String(value ?? ""))) {
+          problems.push(problem(
+            rowIndex + 1,
+            HEADER[columnIndex],
+            recordType,
+            "An immutable field or reserved cell does not match the saved template.",
+            String(value ?? ""),
+            actual[columnIndex],
+            "Restore the saved template value; do not change its layout or immutable cells."
+          ));
+        }
+      });
+    });
+    return problems;
+  }
+
+  function parseMoney(value) {
+    const original = String(value ?? "").trim();
+    if (!original) return { empty: true, value: null };
+    let text = original.replace(/\s/g, "");
+    if (text.startsWith("$")) text = text.slice(1);
+    if (text.includes("$") || !/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(text)) {
+      return { empty: false, value: null, error: "Enter an amount using a period for decimals and valid comma grouping." };
+    }
+    const amount = Number(text.replace(/,/g, ""));
+    if (!Number.isFinite(amount)) return { empty: false, value: null, error: "Enter a finite amount." };
+    if (amount < 0) return { empty: false, value: null, error: "Negative prices are not allowed; this value is treated as missing." };
+    return { empty: false, value: amount };
+  }
+
+  function readImportedMoney(value, row, column, problems) {
+    const parsed = parseMoney(value);
+    if (parsed.error) {
+      problems.push(problem(row, column, column, parsed.error, null, value));
+      return null;
+    }
+    return parsed.value;
+  }
+
+  function rowFor(rows, type, key) {
+    return rows.find(function (row) { return row[0] === type && row[1] === key; });
+  }
+
+  function rowsByNumber(rows) {
+    const lookup = new Map();
+    rows.forEach(function (row) { lookup.set(String(row.number), row); });
+    return lookup;
+  }
+
+  function matchRows(oldRows, currentRows) {
+    const oldByNumber = rowsByNumber(oldRows);
+    const currentByNumber = rowsByNumber(currentRows);
+    const oldStatus = oldRows.map(function (oldRow) {
+      const current = currentByNumber.get(String(oldRow.number));
+      if (!current) return { number: oldRow.number, status: "Deleted", old: oldRow, current: null };
+      const unchanged = oldRow.description === current.description &&
+        oldRow.unit === current.unit && String(oldRow.quantity) === String(current.quantity);
+      return { number: oldRow.number, status: unchanged ? "Matched unchanged" : "Changed", old: oldRow, current: current };
+    });
+    const currentStatus = currentRows.map(function (currentRow) {
+      const old = oldByNumber.get(String(currentRow.number));
+      if (!old) return { number: currentRow.number, status: "Unmatched", current: currentRow, old: null };
+      const unchanged = old.description === currentRow.description &&
+        old.unit === currentRow.unit && String(old.quantity) === String(currentRow.quantity);
+      return { number: currentRow.number, status: unchanged ? "Matched unchanged" : "Changed", current: currentRow, old: old };
+    });
+    return { old: oldStatus, current: currentStatus };
+  }
+
+  function addRevisionMatches(bid, sourceRevision, currentRevision, itemPrices, itemAmounts, alternatePrices, alternateAmounts) {
+    const itemMatches = matchRows(sourceRevision.items, currentRevision.items);
+    const alternateMatches = matchRows(sourceRevision.alternates, currentRevision.alternates);
+    const itemPriceByNumber = new Map(sourceRevision.items.map(function (item, index) {
+      return [String(item.number), { price: itemPrices[index], amount: itemAmounts[index] }];
+    }));
+    const alternatePriceByNumber = new Map(sourceRevision.alternates.map(function (item, index) {
+      return [String(item.number), { price: alternatePrices[index], amount: alternateAmounts[index] }];
+    }));
+
+    bid.historicalPrices = itemPrices;
+    bid.historicalAmounts = itemAmounts;
+    bid.historicalAlternatePrices = alternatePrices;
+    bid.historicalAlternateAmounts = alternateAmounts;
+    bid.historicalItems = sourceRevision.items.map(function (item, index) {
+      return Object.assign({}, item, { unitPrice: itemPrices[index], amount: itemAmounts[index] });
+    });
+    bid.historicalAlternates = sourceRevision.alternates.map(function (item, index) {
+      return Object.assign({}, item, { unitPrice: alternatePrices[index], amount: alternateAmounts[index] });
+    });
+    bid.itemMatches = itemMatches.current;
+    bid.alternateMatches = alternateMatches.current;
+    bid.prices = itemMatches.current.map(function (match) {
+      const price = itemPriceByNumber.get(String(match.number));
+      return match.status === "Matched unchanged" && price ? price.price : null;
+    });
+    bid.amounts = itemMatches.current.map(function (match) {
+      const price = itemPriceByNumber.get(String(match.number));
+      return match.status === "Matched unchanged" && price ? price.amount : null;
+    });
+    bid.alternatePrices = alternateMatches.current.map(function (match) {
+      const price = alternatePriceByNumber.get(String(match.number));
+      return match.status === "Matched unchanged" && price ? price.price : null;
+    });
+    bid.alternateAmounts = alternateMatches.current.map(function (match) {
+      const price = alternatePriceByNumber.get(String(match.number));
+      return match.status === "Matched unchanged" && price ? price.amount : null;
+    });
+    bid.matchedItemsSubtotal = itemMatches.current.reduce(function (total, match) {
+      if (match.status !== "Matched unchanged") return total;
+      const price = itemPriceByNumber.get(String(match.number));
+      return total + (price && price.price !== null ? Number(match.current.quantity) * price.price : 0);
+    }, 0);
+    const originalComplete = itemPrices.every(function (price) { return price !== null; });
+    bid.reconstructedOriginalTotal = originalComplete
+      ? sourceRevision.items.reduce(function (total, item, index) {
+        return total + Number(item.quantity) * itemPrices[index];
+      }, 0)
+      : null;
+    function differences(matches, recordType) {
+      return matches.old.filter(function (match) { return match.status !== "Matched unchanged"; })
+        .map(function (match) {
+          return {
+            recordType: recordType,
+            number: match.number,
+            status: match.status,
+            description: match.old.description,
+            oldUnit: match.old.unit,
+            oldQuantity: match.old.quantity,
+            currentDescription: match.current && match.current.description,
+            currentUnit: match.current && match.current.unit,
+            currentQuantity: match.current && match.current.quantity
+          };
+        }).concat(matches.current.filter(function (match) { return match.status === "Unmatched"; })
+          .map(function (match) {
+            return {
+              recordType: recordType,
+              number: match.number,
+              status: "Unmatched",
+              description: match.current.description,
+              currentUnit: match.current.unit,
+              currentQuantity: match.current.quantity
+            };
+          }));
+    }
+    bid.outdatedDifferences = differences(itemMatches, "Item")
+      .concat(differences(alternateMatches, "Alternate"));
+    [
+      ["Project name", sourceRevision.projectName, currentRevision.projectName],
+      ["Bid due date", sourceRevision.bidDueDate, currentRevision.bidDueDate],
+      ["Instructions", sourceRevision.instructions, currentRevision.instructions]
+    ].forEach(function (field) {
+      if (field[1] !== field[2]) {
+        bid.outdatedDifferences.unshift({
+          recordType: "Project",
+          number: field[0],
+          status: "Changed",
+          description: field[1],
+          currentDescription: field[2]
+        });
+      }
+    });
+  }
+
+  function normalizedBidderName(name) {
+    return String(name ?? "").trim().toLowerCase();
+  }
+
+  function findDuplicateBids(project, bid) {
+    const name = normalizedBidderName(bid.bidder);
+    return (project.bids || []).map(function (existing, index) {
+      return { bid: existing, index: index };
+    }).filter(function (entry) {
+      const sameContent = bid.sourceContentHash && entry.bid.sourceContentHash === bid.sourceContentHash;
+      const sameName = name && normalizedBidderName(entry.bid.bidder) === name;
+      return sameContent || sameName;
+    }).map(function (entry) {
+      return {
+        id: entry.bid.id || String(entry.index),
+        bidder: entry.bid.bidder,
+        sourceFileName: entry.bid.sourceFileName || "",
+        sameContent: bid.sourceContentHash && entry.bid.sourceContentHash === bid.sourceContentHash,
+        index: entry.index
+      };
+    });
+  }
+
+  let bidSequence = 0;
+  function assignBidId(bid) {
+    bidSequence += 1;
+    if (!bid.id) bid.id = "bid-" + Date.now() + "-" + bidSequence;
+    return bid;
+  }
+
+  function importBidCsv(project, text, fileName, sourceBytes) {
+    const filename = String(fileName || "bid.csv");
+    let rows;
+    try {
+      rows = parseCsv(text);
+    } catch (error) {
+      return rejectImport(filename, [problem(null, null, "CSV", error.message, null, null)]);
+    }
+    if (!rows.length) return rejectImport(filename, [problem(1, null, "CSV", "The file is empty.", null, null)]);
+    const header = rows[0];
+    if (new Set(header).size !== header.length) {
+      return rejectImport(filename, [problem(1, null, "Header", "Duplicate CSV headers are not allowed.", HEADER.join(", "), header.join(", "))]);
+    }
+    if (header.length !== HEADER.length || header.some(function (cell, index) { return cell !== HEADER[index]; })) {
+      return rejectImport(filename, [problem(1, null, "Header", "The CSV columns do not match the required eight-column layout.", HEADER.join(", "), header.join(", "))]);
+    }
+    const templateRow = rows.slice(1).find(function (row) { return row[0] === "TEMPLATE" && row[1] === "Template ID"; });
+    const templateId = templateRow && templateRow[7];
+    const revisions = project.templateRevisions || [];
+    const matchingRevisions = revisions.filter(function (revision) { return revision.templateId === templateId; });
+    if (!templateId || !matchingRevisions.length) {
+      return rejectImport(filename, [problem(2, "Response", "Template ID", "The Template ID is missing or is not in this project's saved revisions.", null, templateId || "")]);
+    }
+    const current = currentRevision(project);
+    if (!current) {
+      return rejectImport(filename, [problem(null, null, "Template revision", "Save the current sheet design before importing bids.", null, null)]);
+    }
+    let sourceRevision = null;
+    let validationProblems = [];
+    matchingRevisions.some(function (revision) {
+      const problems = validateSheetRows(revision, rows);
+      if (!problems.length) {
+        sourceRevision = revision;
+        return true;
+      }
+      validationProblems = problems;
+      return false;
+    });
+    if (!sourceRevision) return rejectImport(filename, validationProblems);
+
+    const importedProblems = [];
+    const itemPriceRows = rows.filter(function (row) { return row[0] === "ITEM"; });
+    const alternatePriceRows = rows.filter(function (row) { return row[0] === "ALTERNATE"; });
+    const prices = itemPriceRows.map(function (row) {
+      return readImportedMoney(row[5], rows.indexOf(row) + 1, "Unit Price ($)", importedProblems);
+    });
+    const amounts = itemPriceRows.map(function (row) {
+      return readImportedMoney(row[6], rows.indexOf(row) + 1, "Amount ($)", importedProblems);
+    });
+    const alternatePrices = alternatePriceRows.map(function (row) {
+      return readImportedMoney(row[5], rows.indexOf(row) + 1, "Unit Price ($)", importedProblems);
+    });
+    const alternateAmounts = alternatePriceRows.map(function (row) {
+      return readImportedMoney(row[6], rows.indexOf(row) + 1, "Amount ($)", importedProblems);
+    });
+    const bidderRow = rowFor(rows, "BIDDER", "Bidder name");
+    const bidder = bidderRow ? bidderRow[7] : "";
+    if (!bidder.trim()) {
+      importedProblems.push(problem(rows.indexOf(bidderRow) + 1, "Response", "Bidder name", "Bidder name is required.", null, bidder));
+    } else if (bidder.length > 100) {
+      importedProblems.push(problem(rows.indexOf(bidderRow) + 1, "Response", "Bidder name", "Bidder name cannot exceed 100 characters.", "1–100 characters", bidder));
+    }
+    const totalRow = rowFor(rows, "TOTAL", "Total Bid ($)");
+    const submittedTotal = readImportedMoney(totalRow && totalRow[7], rows.indexOf(totalRow) + 1, "Response (Total Bid)", importedProblems);
+    if (submittedTotal === null) {
+      importedProblems.push(problem(rows.indexOf(totalRow) + 1, "Response", "Total Bid", "Submitted Total Bid is missing.", null, totalRow && totalRow[7]));
+    }
+    const scheduleRow = rows.find(function (row) { return row[0] === "SCHEDULE"; });
+    let scheduleDays = null;
+    if (scheduleRow && scheduleRow[7].trim()) {
+      const scheduleValue = Number(scheduleRow[7]);
+      if (Number.isInteger(scheduleValue) && scheduleValue >= 0 && scheduleValue <= 3650) scheduleDays = scheduleValue;
+      else importedProblems.push(problem(rows.indexOf(scheduleRow) + 1, "Response", "Schedule", "Enter a whole number from 0 to 3,650 days.", null, scheduleRow[7]));
+    }
+    const checklist = rows.filter(function (row) { return row[0] === "CHECKLIST"; }).map(function (row) {
+      const answer = row[7].trim().toLowerCase();
+      if (!answer) return null;
+      if (answer === "yes") return "Yes";
+      if (answer === "no") return "No";
+      importedProblems.push(problem(rows.indexOf(row) + 1, "Response", "Checklist", "Checklist answers must be Yes or No.", "Yes or No", row[7]));
+      return null;
+    });
+    const bid = assignBidId({
+      bidder: bidder,
+      bidderDate: (rowFor(rows, "BIDDER", "Bid date") || [])[7] || "",
+      prices: prices,
+      amounts: amounts,
+      alternatePrices: alternatePrices,
+      alternateAmounts: alternateAmounts,
+      submittedTotal: submittedTotal,
+      scheduleDays: scheduleDays,
+      checklist: checklist,
+      imported: true,
+      importStatus: "Accepted",
+      sourceFileName: filename,
+      sourceTemplateId: sourceRevision.templateId,
+      sourceContentHash: sha256(sourceBytes ? new Uint8Array(sourceBytes) : utf8(text)),
+      revisionStatus: "current",
+      outdated: false,
+      outdatedReviewed: false,
+      outdatedIncluded: false,
+      importProblems: importedProblems
+    });
+    bid.incomplete = prices.some(function (price) { return price === null; });
+    const sameRevision = bytesEqual(serializeTemplate(sourceRevision), serializeTemplate(current));
+    if (!sameRevision) {
+      bid.outdated = true;
+      bid.revisionStatus = "outdated";
+      bid.outdatedReviewStatus = "pending";
+      bid.outdatedDifferences = [];
+      addRevisionMatches(bid, sourceRevision, current, prices, amounts, alternatePrices, alternateAmounts);
+      importedProblems.push(problem(null, null, "Revision",
+        "This bid uses an older saved revision and is excluded until its differences are reviewed and explicitly included.",
+        current.templateId, sourceRevision.templateId));
+    } else {
+      bid.itemMatches = current.items.map(function (item) { return { number: item.number, status: "Current" }; });
+      bid.alternateMatches = current.alternates.map(function (item) { return { number: item.number, status: "Current" }; });
+    }
+    bid.importStatus = importedProblems.length ? "Flagged" : "Accepted";
+    bid.duplicates = findDuplicateBids(project, bid);
+    if (bid.duplicates.length) {
+      importedProblems.push(problem(null, null, "Duplicate",
+        "A bid from this bidder or identical file already exists; choose replace or keep both.",
+        null, bid.duplicates.map(function (duplicate) { return duplicate.bidder; }).join(", ")));
+      bid.importStatus = "Flagged";
+    }
+    return {
+      status: bid.importStatus,
+      fileName: filename,
+      bid: bid,
+      problems: importedProblems,
+      duplicates: bid.duplicates,
+      confirmationRequired: bid.duplicates.length > 0
+    };
+  }
+
+  function resolveDuplicateImport(project, bid, choice, existingId) {
+    const duplicates = findDuplicateBids(project, bid);
+    if (duplicates.length && choice !== "replace" && choice !== "keep-both") {
+      throw new Error("Choose whether to replace an existing bid or keep both.");
+    }
+    const imported = assignBidId(bid);
+    project.bids = project.bids || [];
+    if (choice === "replace" && duplicates.length) {
+      const selected = duplicates.find(function (duplicate) { return duplicate.id === existingId; }) || duplicates[0];
+      imported.duplicateDecision = { choice: choice, replacedBidId: selected.id, decidedAt: new Date().toISOString() };
+      project.bids[selected.index] = imported;
+      return { bid: imported, replaced: true };
+    }
+    if (duplicates.length) {
+      imported.duplicateDecision = {
+        choice: choice,
+        existingBidIds: duplicates.map(function (duplicate) { return duplicate.id; }),
+        decidedAt: new Date().toISOString()
+      };
+    }
+    project.bids.push(imported);
+    return { bid: imported, replaced: false };
+  }
+
+  function reviewOutdatedBid(bid, include) {
+    if (!bid || !bid.outdated) throw new TypeError("Only an outdated bid can be reviewed.");
+    bid.outdatedReviewed = true;
+    bid.outdatedIncluded = Boolean(include);
+    bid.outdatedReviewStatus = include ? "included" : "excluded";
+    return bid;
+  }
+
+  function manualAmount(value, label) {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    const amount = Number(value);
+    if (!Number.isFinite(amount) || amount < 0) throw new RangeError(label + " must be a nonnegative amount or blank.");
+    return amount;
+  }
+
+  function createTypedBid(project, input) {
+    const revision = currentRevision(project);
+    if (!revision) throw new Error("Save a valid current template revision before entering a bid.");
+    const bidder = String(input.bidder ?? "").trim();
+    if (!bidder || bidder.length > 100) throw new TypeError("Bidder name must be 1–100 characters.");
+    const prices = revision.items.map(function (_, index) {
+      return manualAmount((input.prices || [])[index], "Item " + revision.items[index].number + " unit price");
+    });
+    const alternatePrices = revision.alternates.map(function (_, index) {
+      return manualAmount((input.alternatePrices || [])[index], "Alternate " + revision.alternates[index].number + " unit price");
+    });
+    const scheduleDays = input.scheduleDays === "" || input.scheduleDays == null
+      ? null
+      : Number(input.scheduleDays);
+    if (scheduleDays !== null && (!Number.isInteger(scheduleDays) || scheduleDays < 0 || scheduleDays > 3650)) {
+      throw new RangeError("Schedule must be a whole number from 0 to 3,650 days.");
+    }
+    const checklist = revision.checklist.map(function (_, index) {
+      const answer = String((input.checklist || [])[index] ?? "");
+      if (!answer) return null;
+      if (answer !== "Yes" && answer !== "No") throw new TypeError("Checklist answers must be Yes or No.");
+      return answer;
+    });
+    return assignBidId({
+      bidder: bidder,
+      bidderDate: String(input.bidderDate ?? ""),
+      prices: prices,
+      amounts: revision.items.map(function () { return null; }),
+      alternatePrices: alternatePrices,
+      alternateAmounts: revision.alternates.map(function () { return null; }),
+      submittedTotal: manualAmount(input.submittedTotal, "Submitted total"),
+      scheduleDays: scheduleDays,
+      checklist: checklist,
+      imported: false,
+      entryType: "typed",
+      incomplete: prices.some(function (price) { return price === null; }),
+      sourceTemplateId: revision.templateId,
+      revisionStatus: "current",
+      outdated: false
+    });
   }
 
   function createElement(document, name, text, className) {
@@ -517,6 +1050,7 @@
         syncProject();
         const revision = createTemplateRevision(project);
         refresh("Saved template revision " + revision.revisionDate + ".");
+        document.dispatchEvent(new Event("bidwise:revision-saved"));
       } catch (error) {
         status.textContent = "Could not save template revision: " + error.message;
         status.className = "status-message status-error";
@@ -545,9 +1079,16 @@
   const api = Object.freeze({
     units: UNITS,
     buildCsv: buildCsv,
+    createTypedBid: createTypedBid,
     createTemplateRevision: createTemplateRevision,
     currentRevision: currentRevision,
+    findDuplicateBids: findDuplicateBids,
+    importBidCsv: importBidCsv,
     mountDesigner: mountDesigner,
+    parseCsv: parseCsv,
+    resolveDuplicateImport: resolveDuplicateImport,
+    reviewOutdatedBid: reviewOutdatedBid,
+    serializeCsvRows: serializeCsvRows,
     serializeTemplate: serializeTemplate,
     templateCheckCode: templateCheckCode,
     validateDesign: validateDesign,
