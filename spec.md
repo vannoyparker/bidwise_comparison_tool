@@ -36,13 +36,13 @@ The tabs follow these steps from left to right. The user can go back to any earl
    - Done when: every base item and designed alternate has a description, unit and quantity greater than 0.
 
 2. **Send the sheet** *(Bid Sheet Designer)*
-   - User: downloads the request for bids sheet as a CSV, or prints it, and sends it to contractors by email, outside the app.
+   - User: downloads the request for bids sheet as a highlighted Excel workbook (.xlsx, recommended) or a CSV, or prints it, and sends it to contractors by email, outside the app.
    - App: stamps the sheet with its template ID and saves the design and its UTC creation date in the project snapshot. Re-downloading the same revision retains its date and ID.
    - If an addendum changes any immutable field in the contractor-facing sheet, including project name, bid due date, instructions, item or alternate number, description, unit, quantity or schedule/checklist definitions, the user edits the design and sends a new sheet. The new design gets a new template ID and a saved revision snapshot. Changes to project-only custom metadata or engineer's estimates do not change the contractor sheet or Template ID.
    - Sheets returned on an older revision may be imported after validation against that revision's snapshot. They are flagged as outdated, and the user must review the differences and explicitly confirm before they are included in current comparisons.
 
 3. **Bring bids in** *(Bid Entry)*
-   - User: saves each CSV that contractors email back, then imports it, or types a bid in by hand.
+   - User: saves each .xlsx or CSV sheet that contractors email back, then imports it, or types a bid in by hand. Any bid in the list can be edited (with a required reason) or removed.
    - App: checks imported sheets against the template ID, layout and saved revision snapshot, and lists each one as accepted, flagged or rejected, with what to fix. A known older revision is flagged and excluded from current comparisons until the user reviews its differences and explicitly confirms inclusion. A changed immutable field is rejected with the exact differences.
    - For an older revision, base items and alternates match automatically only when their number, description, unit and quantity are unchanged. Changed, deleted or unmatched rows are shown for manual review. Their old prices are retained as historical data but never mapped into current comparisons; a current item or alternate without an unchanged match has a missing price until the user enters a current-revision price.
    - The app detects identical file contents for the same bidder and project and asks whether to replace the existing bid or keep both. Typed bids skip CSV layout checks but still go through price and quantity checks.
@@ -81,8 +81,8 @@ The app never connects to email. Email is how sheets travel, but it happens enti
 
 | Step | Inside the app | Outside the app (user's email) |
 |---|---|---|
-| Sending sheets | Exports the blank request for bids sheet as a CSV file | The user attaches the CSV to an email and sends it to contractors |
-| Receiving bids | Imports the filled-in CSV files | Contractors email the filled-in CSV back. The user saves each attachment to their computer, then imports it |
+| Sending sheets | Exports the blank request for bids sheet as a highlighted .xlsx workbook or a CSV file | The user attaches the file to an email and sends it to contractors |
+| Receiving bids | Imports the filled-in .xlsx or CSV files | Contractors email the filled-in file back. The user saves each attachment to their computer, then imports it |
 
 Out of scope:
 - Sending, receiving or reading email, or connecting to any email account
@@ -93,7 +93,7 @@ Out of scope:
 - Recording when a bid arrived, or enforcing the bid due date. The due date is printed on the sheet, and the user decides what to do with late bids.
 
 ### File types
-- Reading bids saved as PDF, Excel (`.xlsx`), scanned or photographed. The returned file must be a CSV. The sheet's instructions tell contractors to keep it as CSV.
+- Reading bids saved as PDF, older Excel (`.xls`), Numbers or OpenDocument files, scanned or photographed. The returned file must be the app's `.xlsx` workbook or a CSV. The sheet's instructions tell contractors to keep one of those two formats.
 - Reading sheets edited into a different layout. These are rejected with a message saying what changed (see File Formats).
 
 ### Accounts, storage and teamwork
@@ -120,8 +120,11 @@ Out of scope:
 index.html            the app
 styles.css            look and print styles
 js/calc.js            totals, flags, scores, change orders (no screen code)
-js/sheet.js           building and reading bid sheet CSVs
+js/sheet.js           building and reading bid sheet CSVs, bid edits and removal
+js/xlsx.js            writing and reading the highlighted .xlsx bid sheet (no library)
 js/storage.js         save, open and autosave
+js/exports.js         CSV exports
+js/help.js            walkthrough, field tips and app settings (theme)
 js/app.js             tabs, tables, forms and charts
 lib/chart.umd.min.js  Chart.js, a pinned version saved locally (MIT license)
 data/sample-project.json   the validation sample data
@@ -154,6 +157,7 @@ tests/run.js          runs the cases in Node: node tests/run.js
   - The local-file copy and the GitHub Pages copy keep separate autosaves.
   - Clearing browser data deletes both the real-project and demonstration-workspace autosaves.
   - Before the tab closes with changes that haven't been saved to a file, the app warns the user.
+- **App settings:** theme (light or dark), whether the walkthrough opens on first visit, whether it has been seen, and whether field tips show are saved in the browser's local storage under their own key. They are never written to project files and are never changed by Open project, demo controls or clearing a project.
 - **Size:** a 50-item, 10-bidder project is well under 1 MB, far below the browser's storage limit (about 5 MB).
 
 ### Testing
@@ -180,7 +184,9 @@ tests/run.js          runs the cases in Node: node tests/run.js
 ### After bidding
 - Bidder count: integer number box, minimum 1 with no fixed upper limit; start with 3 bidders. Each bidder has a name in a 1-100 character text field, blank until entered.
 - Each bidder's unit prices and submitted total: nonnegative amounts in USD, number boxes, blank until entered; no product-defined upper limit. Reject negative values entered by hand. For imported CSVs, flag negative prices, treat them as missing until corrected, and allow and flag a $0 bid price as specified in `Rules and Assumptions`.
-- CSV file import: choose a returned CSV with a file picker; no file is selected by default. Typed entry is also available.
+- Bid sheet import: choose a returned `.xlsx` or CSV file with a file picker (accepts `.xlsx` and `.csv`); no file is selected by default. Typed entry is also available.
+- Bid edit: an Edit form for any bid in the Bid Entry list, prefilled with its bidder name, bid date, schedule days, submitted total, base and alternate unit prices and checklist answers. Same rules as typed entry. Reason for edit: multiline text field, 1–500 characters, required to save.
+- Bid removal: a Remove button for any bid, with a confirmation that names the bidder.
 - Leveling adjustment: signed amount by bidder and bid item, number box, default $0, with no product-defined upper limit.
 - Alternate inclusion: choose Include/Exclude for each designed alternate, default Exclude. Contractor prices come from the matching `ALTERNATE` row on the returned sheet and use the bid-item price rules above.
 - Quantity changes: signed change to an item's quantity, number box, default 0, with unit-appropriate decimals. The resulting quantity must not be negative. Items reduced to zero remain in the project for historical reference.
@@ -199,6 +205,12 @@ tests/run.js          runs the cases in Node: node tests/run.js
 - Change order added days: integer number box from 0 to 3,650 days, default 0.
 - Change order daily cost: nonnegative amount per day in USD, number box, default $0, with no product-defined upper limit.
 
+### App settings *(Settings tab)*
+- Theme: Light/Dark toggle switch. Default follows the computer's system setting on first visit.
+- Show the walkthrough when the app first opens: checkbox, default on.
+- Start walkthrough: button, available at any time.
+- Show field tips: checkbox, default on.
+
 ## Processing
 In the formulas below, *T* is the flag threshold (default 25%, adjustable from 5% to 50%). "More than" means strictly more, so a price exactly 25% above the estimate is not flagged.
 
@@ -213,8 +225,10 @@ In the formulas below, *T* is the flag threshold (default 25%, adjustable from 5
 ### After bidding
 
 #### Sheet reading
-Each imported CSV goes through these checks in order:
-1. **Read the file:** follow File Formats' UTF-8, comma-delimited, quoted CSV rules. A CSV saved from Excel is fine if it retains the required layout.
+Each imported `.xlsx` or CSV file goes through these checks in order. Both formats are first turned into the same eight-column rows, then checked by one shared routine (`importBidRows`), so a sheet gets the same Accepted, Flagged or Rejected result whichever format it arrives in.
+1. **Read the file:**
+   - CSV: follow File Formats' UTF-8, comma-delimited, quoted CSV rules. A CSV saved from Excel is fine if it retains the required layout.
+   - `.xlsx`: read the first worksheet ("Bid Sheet") as described in File Formats. A file that isn't a valid `.xlsx`, or has no "Bid Sheet" worksheet, is **rejected**.
 2. **Template ID:**
    - Missing or unknown ID: **rejected**.
    - An ID from a known earlier revision: validate against that revision's snapshot, then **flag** it as outdated and show its differences from the current revision. Do not include it in current comparisons until the user reviews the differences and explicitly confirms inclusion.
@@ -240,6 +254,19 @@ Each imported CSV goes through these checks in order:
 | **Rejected** | Not imported |
 
 Every problem lists the file, row, column, what's wrong and how to fix it. Typed-in bids skip steps 1–4. Changed immutable fields and layout errors are rejected. Price errors are flagged and treated as missing until corrected. A valid older-revision bid is imported as outdated but excluded from current comparisons until the user reviews and explicitly confirms it.
+
+#### Editing and removing bids
+- **Edit:**
+  - Applies the same price and value rules as typed entry: negative values are rejected, and a blank price is missing.
+  - The first time a bid is edited, its values at that moment are saved once as the bid's original values.
+  - Each changed field is recorded in the bid's edit history with the date and time, field, old value, new value and reason.
+  - The bid is labeled **Edited after import** (imported bids) or **Edited** (typed bids). Completeness, incomplete status, math errors, flags, ranks and scores are recalculated.
+  - The repeated-import fingerprint keeps the original file's value.
+  - An outdated bid that hasn't been reviewed can't be edited, because its prices belong to an older revision. The app says: "Review this outdated bid first, or remove it and enter a current bid."
+- **Remove:**
+  - The confirmation names the bidder.
+  - If the bid is awarded, the confirmation also says that removing it clears the award, award date, award reason and change order. Confirming removes the bid and clears all of those.
+  - Every result is recalculated after a removal, and the project autosaves.
 
 #### Totals and ranking
 - **Item amount** = quantity × unit price, calculated by the app.
@@ -355,7 +382,11 @@ Example (validation case 4):
 Every displayed number carries an appropriate unit or label: dollars, percentages, physical units, ranks, scores or counts (see Rules and Assumptions).
 
 ### Before bidding
-- **Request for bids sheet** *(Bid Sheet Designer)*: a CSV download named `<project>-RFB-<template ID>.csv`, laid out as in File Formats. **Print sheet** prints the same sheet on letter-size paper. The engineer's estimate is never included.
+- **Request for bids sheet** *(Bid Sheet Designer)*:
+  - **Download Excel sheet (.xlsx)**, the main button: `<project>-RFB-<template ID>.xlsx`, with the cells contractors fill in highlighted and everything else locked (see File Formats).
+  - **Download CSV**: `<project>-RFB-<template ID>.csv`, the same layout without color.
+  - **Print sheet** prints the same sheet on letter-size paper. The on-screen preview and the printed sheet highlight the same input cells as the workbook.
+  - The engineer's estimate is never included.
 
 ### After bidding
 
@@ -363,6 +394,11 @@ Every displayed number carries an appropriate unit or label: dollars, percentage
 - Summary line, for example "3 accepted, 1 flagged, 1 rejected."
 - Table: File | Bidder | Source Template ID/revision | Result (Accepted, Flagged or Rejected) | Outdated review status | Item match status | Problems (row, column, what's wrong, how to fix it).
 - Outdated bids show project, base-item and alternate differences from the current revision, including changed, deleted and unmatched rows, and remain excluded from comparisons until the user reviews and explicitly confirms inclusion. After inclusion, show the original submitted total and current matched-items subtotal as separate amounts with a note that they represent different scopes. Identical file contents for the same bidder and project trigger a replace-or-keep-both confirmation.
+
+#### Bids in this project *(Bid Entry)*
+- One row per bid: Bidder | Source | Status | Submitted Total ($) | Actions.
+- Status shows Accepted, Flagged, Typed, Outdated or Incomplete, plus **Edited after import** or **Edited** with the number of changes.
+- Actions: **Edit** and **Remove** on every bid (Edit is disabled for unreviewed outdated bids), plus the outdated review buttons where they apply.
 
 #### Bid comparison table *(Compare)*
 - **One row per current item:** Item No., Description, Unit, Quantity, estimate unit price and amount, then each eligible bidder's Item Match Status, Unit Price, submitted Amount when supplied, calculated Amount and item flags. For an included outdated bid, only unchanged matched item prices appear; changed or unmatched historical prices remain excluded and current items without a match are missing prices.
@@ -429,7 +465,7 @@ Every displayed number carries an appropriate unit or label: dollars, percentage
   4. Scores and breakdowns, with the best-value chart
   5. Item % from estimate grid
   6. Change orders (if any)
-  7. Import results, outdated-revision and item-match differences, review/inclusion status, original submitted total, reconstructed original-revision total when available, current matched-items subtotal, and the sheet's revision history
+  7. Import results, outdated-revision and item-match differences, review/inclusion status, original submitted total, reconstructed original-revision total when available, current matched-items subtotal, the sheet's revision history, and every bid edit (bidder, date and time, field, old value, new value and reason)
 - The report prints whatever is done so far. Unfinished sections say "Not completed yet."
 - Percentage comparisons that cannot be calculated show N/A with the reason; they are never shown as zero.
 
@@ -438,7 +474,7 @@ Every displayed number carries an appropriate unit or label: dollars, percentage
 |---|---|---|
 | `<project>-comparison.csv` | One per item, then one `TOTAL` row | The common project and item columns and bidder-prefixed groups defined in File Formats, including source revision and import status, item match status, unit prices and amounts, adjustments, flags, distinct historical and current totals, included-alternates total, estimate and budget differences, rank status, score status and omitted factors, and award fields |
 | `<project>-flags.csv` | One per flag | Bidder, Item No., Item, Flag Type, Value, Compared To, Difference (%), Message, Note |
-| `<project>-scores.csv` | One per imported bidder | Bidder, Source File Name, Source Template ID/revision, Import Status, Outdated Review Status, Adjusted Total ($), Schedule (days), Price Points, Schedule Points, Safety Points, Experience Points, Best Value, Best-Value Score Status, Omitted Score Factors, Completeness, Risk, Risk Breakdown, Awarded (Yes/No). For unreviewed outdated bids, current-comparison totals, schedule inputs and score fields are blank. |
+| `<project>-scores.csv` | One per imported bidder | Bidder, Source File Name, Source Template ID/revision, Import Status, Outdated Review Status, Adjusted Total ($), Schedule (days), Price Points, Schedule Points, Safety Points, Experience Points, Best Value, Best-Value Score Status, Omitted Score Factors, Completeness, Risk, Risk Breakdown, Edited (Yes/No), Awarded (Yes/No). For unreviewed outdated bids, current-comparison totals, schedule inputs and score fields are blank. |
 
 - Numeric values are written as plain numbers, without `$` or grouping commas, so spreadsheet software can calculate with them; the column header supplies the unit or label. Use N/A, not zero, when a required percentage or score cannot be calculated, and include the reason in the report or status detail.
 
@@ -502,6 +538,30 @@ For a string `s`, `value(s)` is `ASCII(decimal(byteLength(UTF8(s))) + ":") || UT
 
 Use the exact original values saved in the template snapshot and written in immutable cells. Do not trim, change capitalization, normalize Unicode, alter whitespace or line endings, CSV-escape, or add the spreadsheet-safety apostrophe before encoding. The due date is its exact ISO `YYYY-MM-DD` value; item and alternate quantities use their exact saved/displayed value. Project-only custom metadata, engineer's estimates (including alternate estimates), bidder data, contractor-entered values and the Template ID itself are excluded. Any change to this serialization format requires a new version tag. The code is a consistency check, **not a security feature**; the app must validate immutable values against the saved template snapshot.
 
+### Request for Bids Sheet (.xlsx)
+The app also writes the same sheet as an Excel workbook, so the cells contractors fill in can be highlighted. It is built in the browser with no outside library, so the app still works offline.
+
+**Sheet 1, "Bid Sheet":**
+- Exactly the same eight columns, record types and rows, in the same order, as the CSV above. Immutable values are written as text so Excel doesn't reformat them.
+- Required input cells, highlighted yellow and unlocked:
+  - `BIDDER` Response for Bidder name and Bid date. Bid date is formatted as text, entered as `YYYY-MM-DD`.
+  - `ITEM` and `ALTERNATE` Unit Price ($)
+  - `TOTAL` Response
+  - `SCHEDULE` Response
+  - `CHECKLIST` Response, with a Yes/No dropdown
+- Optional input cells, `ITEM` and `ALTERNATE` Amount ($), are a lighter yellow and unlocked.
+- Every other cell is gray and locked. The worksheet is protected with no password, so only the input cells can be typed in. The header row is frozen and the columns are sized to fit.
+
+**Sheet 2, "How to fill in":** a color legend ("Fill in only the yellow cells; light yellow is optional"), the bid due date, and instructions to return the file by email as `.xlsx` or CSV without adding, removing or reordering rows or columns. The app never imports this sheet.
+
+**Reading a returned workbook:**
+- Unzip it with the browser's built-in decompression. Read the shared strings and the "Bid Sheet" cells into eight-column rows. Empty cells become blank values.
+- Number cells become plain decimal text with no grouping, so they pass the same price rules as CSV.
+- If Excel stored Bid date as a date number, convert it to `YYYY-MM-DD`.
+- Formula cells use their saved value. A formula with no saved value counts as blank.
+- The rows then go through the same Sheet reading checks as a CSV. Problems give the worksheet row and column letter.
+- The repeated-import fingerprint is the SHA-256 of the file's bytes.
+
 ### CSV Import Rules
 - Export CSVs as UTF-8 with a byte-order mark, comma delimiter, CRLF line endings and RFC 4180-style quoting. Quote fields when needed and double embedded quotes.
 - Accept UTF-8 with or without a byte-order mark, CRLF or LF line endings, and valid quoted fields. Ignore entirely blank trailing lines. Reject unsupported encodings, malformed quoting, duplicate or missing headers, unexpected columns or rows, and layouts that do not match a known template.
@@ -523,7 +583,7 @@ The project file preserves:
 - `appVersion`, `schemaVersion` and calculation-rules version.
 - Project metadata, currency, budget, instructions, base-item and alternate data, and complete current and historical sheet-design snapshots.
 - Template IDs, layouts, immutable fields, extra-field definitions and UTC creation dates for every revision.
-- Bid values, bidder and schedule/checklist information, import status, source template revision and source metadata, plus outdated-review/inclusion decisions and per-item matching outcomes. Store a SHA-256 content fingerprint for repeated-import detection.
+- Bid values, bidder and schedule/checklist information, import status, source file type (`.xlsx`, CSV or typed), original values and edit history for edited bids, source template revision and source metadata, plus outdated-review/inclusion decisions and per-item matching outcomes. Store a SHA-256 content fingerprint for repeated-import detection.
 - Leveling adjustments, alternates, scoring weights, flag threshold, award and award date, reason for award, flag notes and change orders.
 - Calculation inputs, settings, per-factor validity and omitted-factor status, partial-score status, separate original submitted/reconstructed original-revision/current matched-items/current-scope totals for outdated bids, and historical result snapshots needed to reproduce prior calculations.
 
@@ -551,7 +611,7 @@ Populate item-level fields on item rows and summary fields on the `TOTAL` row. L
 
 #### Other CSV exports
 - `<project>-flags.csv`: one row per flag, with Bidder, Item No., Item, Flag Type, Value, Compared To, Difference (%), Message and Note.
-- `<project>-scores.csv`: one row per imported bidder, including outdated bids not yet reviewed. Include Bidder, Source File Name, Source Template ID/revision, Import Status, Outdated Review Status, Adjusted Total ($), Schedule (days), Price Points, Schedule Points, Safety Points, Experience Points, Best Value, Best-Value Score Status, Omitted Score Factors, Completeness, Risk, Risk Breakdown and Awarded (Yes/No). For an eligible bid, use N/A for a score factor that cannot be calculated; label partial scores and identify omitted factors. Partial scores are not ranked or used for award comparisons. For an unreviewed outdated bid, populate its bidder and import metadata/status fields but leave current-comparison totals, schedule inputs and score fields blank.
+- `<project>-scores.csv`: one row per imported bidder, including outdated bids not yet reviewed. Include Bidder, Source File Name, Source Template ID/revision, Import Status, Outdated Review Status, Adjusted Total ($), Schedule (days), Price Points, Schedule Points, Safety Points, Experience Points, Best Value, Best-Value Score Status, Omitted Score Factors, Completeness, Risk, Risk Breakdown, Edited (Yes/No) and Awarded (Yes/No). For an eligible bid, use N/A for a score factor that cannot be calculated; label partial scores and identify omitted factors. Partial scores are not ranked or used for award comparisons. For an unreviewed outdated bid, populate its bidder and import metadata/status fields but leave current-comparison totals, schedule inputs and score fields blank.
 
 #### Printable report/PDF
 Print the report through the browser. Include:
@@ -583,7 +643,16 @@ Print the report through the browser. Include:
 
 ## Look and Feel
 - **Overall appearance:** Clean, professional single-page web app with readable text, consistent spacing, sufficient contrast and a responsive layout. It adapts across the supported laptop, desktop and tablet sizes in Platform and Data; smaller screens remain usable, with wide tables scrollable.
-- **Navigation:** Seven tabs in this order: Bid Sheet Designer, Bid Entry, Compare, Adjust, Scores, Change Orders and Report. Bid Sheet Designer opens first. Clearly indicate the active tab. Switching tabs preserves all entered information.
+- **Navigation:** Eight tabs in this order: Bid Sheet Designer, Bid Entry, Compare, Adjust, Scores, Change Orders, Report and Settings. Bid Sheet Designer opens first. Clearly indicate the active tab. Switching tabs preserves all entered information.
+- **Tab headers:** each tab starts with its title and a one-line description of what to do there. No build-stage numbers or "Build stage N of 8" labels appear anywhere in the app.
+- **Walkthrough:** a guided tour of about 9 steps: welcome, the tabs, Bid Sheet Designer and the Excel download, Bid Entry (import, edit and remove), Compare, Adjust, Scores and award, Report, then Save project and Settings.
+  - Each step switches to the right tab, outlines the element it describes and shows a card with Back, Next and Skip.
+  - It opens automatically on the first visit, unless turned off in Settings, and can be started again at any time from Settings.
+  - Esc closes it, keyboard focus stays inside the card, and each step's text is announced to screen readers.
+- **Field tips:** a small (?) button next to tricky fields: flag threshold, approved budget, leveling, alternate inclusion, what-if quantities, scoring weights, safety and experience points, reason for award, markup, bond rate, Template ID, and schedule and checklist questions.
+  - Clicking, tapping or pressing Enter opens a one-line tip. Esc or clicking elsewhere closes it.
+  - The tip is linked to its field for screen readers. Tips can be hidden in Settings.
+- **Light and dark mode:** a Light/Dark toggle in Settings switches the whole app, charts included. Text meets WCAG AA contrast in both themes. Printing always uses the light theme.
 - **Bid Sheet Designer:** Show a live preview that updates when the user changes base items, alternates, units, quantities or template fields, including project name, bid due date, instructions, schedule and checklist definitions.
 - **Glossary:** A small button in the header opens a side panel without leaving the current tab or losing information. Include these terms: bid item, lump sum (LS), unit price, amount (extended price), engineer's estimate, low bidder, leveling, alternate, unbalanced bid, bid bond, addenda, change order and markup.
 - **Tables and low-bid highlighting:** Use readable tables, clear headings, labeled units and dollar amounts, and consistent monetary formatting following Rules and Assumptions. Highlight the lowest eligible, complete, comparable current-revision bid. Highlight tied low bids equally. Never highlight outdated or incomplete bids as low bidders.
@@ -659,6 +728,14 @@ Also check that blank prices are flagged, negative typed-in prices are rejected,
 14. **Exports:** verify the comparison CSV's common and bidder-prefixed fields, `TOTAL` row and included-alternates total; the flags CSV fields; the scores CSV's source/status fields and blank score fields for unreviewed outdated bids; and the printable report's detailed alternate and outdated-revision information. **Status: Not independently verified.**
 27. **Alternate inclusion and exclusion:** create a base item, Mobilization (`LS`, quantity `1`), and an alternate, Traffic control (`EA`, quantity `2`). Alpha bids `$100/LS` for the base and `$10/EA` for the alternate; Bravo bids `$110/LS` for the base and `$5/EA` for the alternate. With the alternate excluded, the base totals remain `$100` and `$110`, the included-alternates total is `$0` for each bidder, and the adjusted totals are `$100` and `$110`. Include the alternate: base totals remain `$100` and `$110`, included-alternates totals become `$20` and `$10`, and adjusted totals become `$120` for each bidder. Verify the comparison and CSV distinguish base totals, included-alternates totals and adjusted totals; the printable report shows the alternate's description, unit, quantity, bidder prices, inclusion status and amounts. These expected values follow the existing alternate formula and remain unverified. **Status: Not independently verified.**
 
+### Usability update (Step 9)
+
+28. **Removing an awarded bid:** using the sample data, award Alpha with a reason and price the case 4 change order, then remove Alpha. The confirmation says the award and change order will be cleared. After confirming, Alpha is gone, the award, award date, reason and change order are cleared, and Bravo ($128,100) and Charlie ($134,600) rank 1 and 2. Removing a bid that isn't awarded leaves any existing award unchanged. **Status: Not independently verified.**
+29. **Bid edit history:** import Charlie's sample sheet, then edit Excavation from $17.00/CY to $15.00/CY with the reason "Bidder confirmed typo." Charlie's calculated total becomes $132,600 and the bid shows **Edited after import**. The original $17.00/CY is kept in its original values, the edit history has one entry (field, $17.00, $15.00, reason, date and time), and the report and scores CSV (Edited = Yes) show the edit. Saving without a reason, or with a negative price, is refused. Editing an unreviewed outdated bid is blocked with the explanation in Processing. **Status: Not independently verified.**
+30. **Excel round trip:** download the sample project's `.xlsx` sheet, fill in Alpha's sample prices, total and checklist in the yellow cells, save it as `.xlsx` with normal Excel compression, and import it. It is Accepted, and the totals and ranks match case 1. The same sheet saved as CSV gives the identical result. **Status: Not independently verified.**
+31. **Excel sheet integrity:** in the downloaded workbook, only the highlighted cells can be edited, and the Checklist responses offer Yes and No. An `.xlsx` with a changed quantity is rejected with the expected and received values, worksheet row and column letter. A non-`.xlsx` file renamed to `.xlsx` is rejected as not a valid workbook. **Status: Not independently verified.**
+32. **Settings persistence:** switch to Dark, turn off field tips and the first-visit walkthrough, then reload. All three settings are kept. Save and reopen a project file, load and clear the demo, and open another project: the settings don't change, and they never appear in a project file. Start walkthrough in Settings opens the tour at step 1 at any time. **Status: Not independently verified.**
+
 ## Sources
 - Federal Highway Administration, [*Guidelines on Preparing Engineer's Estimate, Bid Reviews and Evaluation*](https://www.fhwa.dot.gov/programadmin/contracts/ta508046.cfm), construction bid-review guidance. It replaces the 2004 guidance and provides context for bid review; it does not verify BidWise's sample calculations.
 - Course materials for CCE 220.
@@ -668,7 +745,7 @@ Also check that blank prices are flagged, negative typed-in prices are rejected,
 No open product decisions are currently recorded. The sample calculation values remain unverified until a reviewer independently recomputes them from the stated inputs and formulas.
 
 ## Build Plan
-BidWise is built in 8 steps over about one week. Each step ends with something that can be checked, and is pushed only when its validation cases pass (see AGENTS.md).
+BidWise was built in 8 steps over about one week. Step 9, a usability update, was added after the first release. Each step ends with something that can be checked, and is pushed only when its validation cases pass (see AGENTS.md).
 
 ### Spec decisions to fold in (made 2026-12-02, for Sienna)
 - **Alternates:** add `ALTERNATE` rows to the bid sheet CSV, after the ITEM rows and priced like items. The serialization tag changes to V2, and case 15's expected code is recomputed.
@@ -721,6 +798,23 @@ BidWise is built in 8 steps over about one week. Each step ends with something t
    - Browser, iPad, offline and keyboard checks.
    - Independent verification of the expected values.
    - The GitHub Pages link confirmed, and a README added.
+9. **Usability update** (added 2026-12-07, after the first release):
+   - **Remove build-stage labels:** delete every "Build stage N of 8" label and stage number from the tab headers in `index.html`. Keep each tab's title and description, and rename the `.stage-card` styles to `.tab-intro`.
+   - **Edit and remove bids:**
+     - Edit and Remove buttons on every bid in Bid Entry, including CSV and `.xlsx` imports.
+     - Edits need a reason, keep the original values and an edit history, and label the bid "Edited."
+     - Removing an awarded bid warns first, then clears the award and change order too.
+     - New `sheet.updateBid()` and `sheet.removeBid()`.
+   - **Highlighted Excel bid sheet:**
+     - New `js/xlsx.js` writes the `.xlsx` workbook with yellow, unlocked input cells, locked gray cells, a Yes/No checklist dropdown and a "How to fill in" sheet. It also reads returned workbooks.
+     - Split `importBidCsv()` so CSV and `.xlsx` share `importBidRows()`.
+     - The Designer gets a Download Excel sheet button. The preview and Print sheet highlight the same cells. Bid Entry accepts `.xlsx` and `.csv`.
+   - **Settings tab** (8th tab):
+     - New `js/help.js` with the first-visit walkthrough (replayable from Settings at any time) and (?) field tips with an on/off switch.
+     - A Light/Dark toggle. Move the hard-coded colors in `styles.css` to theme variables, re-theme the charts, and always print in light colors.
+     - Settings are saved in the browser separately from projects.
+   - **Spec, report and exports:** edits are listed in report section 7, and the scores CSV gets an Edited column. Update `storage.js` so edit history is saved.
+   - *Must pass:* 28–32, with 1–27 still passing in both test runners.
 
 ### Schedule
 | Day | Step |
@@ -732,6 +826,7 @@ BidWise is built in 8 steps over about one week. Each step ends with something t
 | 5 | Steps 5–6 |
 | 6 | Step 7 |
 | 7 | Step 8 |
+| 8–9 | Step 9 (usability update) |
 
 ### If we fall behind
 Cut in this order. Each item stays in the spec, marked "not yet built."
@@ -745,13 +840,14 @@ Cut in this order. Each item stays in the spec, marked "not yet built."
 |---|---|
 | Sienna Richards | Owns the spec (spec.md): keeps it complete and consistent, and folds in new decisions |
 | Parker Vannoy | Owns the build plan: keeps the steps, schedule and cut list up to date |
-| Trace (joins the repo 2026-12-03) and Parker Vannoy | Build the app in the 8 steps of the Build Plan |
+| Trace (joins the repo 2026-12-03) and Parker Vannoy | Build the app in the 9 steps of the Build Plan |
 | Sienna, Parker and Trace | Run every validation case together and make minor adjustments to the app |
 
-- **Building:** Trace and Parker split the 8 steps between them. Before starting a step, pull and add a prompts.md entry saying who is taking it. Steps 2 and 3 can be built at the same time.
+- **Building:** Trace and Parker split the steps between them. Before starting a step, pull and add a prompts.md entry saying who is taking it. Steps 2 and 3 can be built at the same time.
 - **Spec changes during the build:** if building turns up a gap or contradiction, tell Sienna. Sienna updates spec.md before the code goes ahead.
 - **Validation and adjustments:**
   - After Step 7, all three run every validation case in both test runners and check the app by hand.
   - Fixes are kept to minor adjustments. Anything bigger goes back through Sienna (spec) and Parker (build plan).
   - A case is marked "Independently verified" only after someone who didn't write that code has recomputed its expected values.
+- **Step 9 spec edits:** Parker added the Step 9 requirements to Workflow, Out of Scope, Platform and Data, Inputs, Processing, Outputs, File Formats, Look and Feel and Validation (cases 28–32) on 2026-12-07. Sienna, as spec owner, should review them for consistency before Step 9 is built.
 - **Every change:** follow AGENTS.md. Pull first, rerun validation, push only passing work, and log in prompts.md.
