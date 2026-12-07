@@ -231,11 +231,11 @@
     }
 
     if (schedule === null) {
-      reasons.schedule = "Schedule is missing.";
+      reasons.schedule = "Total planned duration is missing.";
     } else if (schedule <= 0) {
-      reasons.schedule = "Schedule must be greater than zero days to score.";
+      reasons.schedule = "Total planned duration must be greater than zero calendar days to score.";
     } else if (scoreContext.shortestSchedule === null || scoreContext.shortestSchedule === 0) {
-      reasons.schedule = "The shortest eligible schedule is zero or unavailable.";
+      reasons.schedule = "The shortest eligible planned duration is zero or unavailable.";
     } else {
       factors.schedule = Math.max(0, Math.min(100, 100 * scoreContext.shortestSchedule / schedule));
     }
@@ -267,6 +267,46 @@
     };
   }
 
+  function plannedDurationFor(bid) {
+    const days = numberOrNull(bid.scheduleDays ?? bid.schedule);
+    return days !== null && Number.isInteger(days) && days >= 0 && days <= 3650 ? days : null;
+  }
+
+  function durationOptions(input) {
+    const scenario = input || {};
+    const dailyCost = numberOrNull(scenario.dailyCost) ?? 0;
+    if (dailyCost < 0) throw new RangeError("Daily time-related cost cannot be negative.");
+    return { dailyCost: dailyCost, days: scenario.days || {} };
+  }
+
+  function durationFor(bid, bidIndex, scenario) {
+    const plannedDays = plannedDurationFor(bid);
+    const key = bid.id !== undefined && Object.prototype.hasOwnProperty.call(scenario.days, bid.id)
+      ? bid.id : String(bidIndex);
+    const raw = scenario.days[key];
+    let whatIfDays = plannedDays;
+    if (raw !== undefined && raw !== null && raw !== "") {
+      const days = numberOrNull(raw);
+      if (days === null || !Number.isInteger(days) || days < 0 || days > 3650) {
+        throw new RangeError("What-if duration must be a whole number from 0 to 3,650 calendar days.");
+      }
+      whatIfDays = days;
+    }
+    if (plannedDays === null) {
+      return { plannedDays: null, whatIfDays: null, dailyCost: scenario.dailyCost, changeDays: null, timeAdjustment: 0,
+        reason: "No total planned duration on this bid." };
+    }
+    const changeDays = whatIfDays - plannedDays;
+    return {
+      plannedDays: plannedDays,
+      whatIfDays: whatIfDays,
+      dailyCost: scenario.dailyCost,
+      changeDays: changeDays,
+      timeAdjustment: changeDays * scenario.dailyCost,
+      reason: null
+    };
+  }
+
   function calculateProject(project, options) {
     if (!project || !Array.isArray(project.items) || !Array.isArray(project.bids)) {
       throw new TypeError("Project must include item and bid arrays.");
@@ -288,26 +328,14 @@
       return validateItem(item, index, allowZeroQuantities);
     });
     const itemNumbers = items.map(itemNumber);
-    const estimates = items.map(function (item) {
-      const price = numberOrNull(item.estimateUnitPrice ?? item.estimate);
-      if (price !== null && price < 0) throw new RangeError("Engineer’s estimate prices cannot be negative.");
-      return price;
-    });
-    const estimateAmounts = estimates.map(function (price, index) {
-      return price === null ? null : price * quantities[index];
-    });
     const budget = numberOrNull(project.project && project.project.budget !== undefined
       ? project.project.budget
       : project.budget);
     if (budget !== null && budget < 0) throw new RangeError("Project budget cannot be negative.");
-    const estimateTotal = estimateAmounts.reduce(function (total, amount) {
-      return total + (amount === null ? 0 : amount);
-    }, 0);
-    const estimateCount = estimateAmounts.filter(function (amount) { return amount !== null; }).length;
-    const comparisonEstimateTotal = estimateCount > 0 ? estimateTotal : null;
+    const durationScenario = durationOptions(options && options.duration);
     const thresholdRatio = threshold / 100;
     const alternates = Array.isArray(project.alternates) ? project.alternates : [];
-    const resultBids = project.bids.map(function (bid) {
+    const resultBids = project.bids.map(function (bid, bidIndex) {
       const eligible = isEligible(bid, project);
       const rawPrices = items.map(function (item, index) {
         return rawPriceFor(bid, item, index);
@@ -354,8 +382,9 @@
           amount: amount
         };
       });
+      const duration = durationFor(bid, bidIndex, durationScenario);
       const adjustedTotal = complete && includedAlternatesComplete
-        ? subtotal + levelingTotal + includedAlternatesTotal
+        ? subtotal + levelingTotal + includedAlternatesTotal + duration.timeAdjustment
         : null;
       const submittedTotal = submittedTotalFor(bid);
       const reconstructedOriginalTotal = numberOrNull(
@@ -367,9 +396,6 @@
         ? submittedTotal - comparableTotal
         : null;
       const mathError = mathDifference !== null && Math.abs(mathDifference) + 1e-9 >= 1 ? mathDifference : null;
-      const estimateDifference = complete && comparisonEstimateTotal !== null
-        ? subtotal - comparisonEstimateTotal
-        : null;
       const budgetDifference = complete && budget !== null ? subtotal - budget : null;
       const checklist = checklistAnswers(bid, project);
       const checklistDesign = project.checklist || [];
@@ -405,20 +431,16 @@
         matchedItemsSubtotal: isHistorical ? subtotal : null,
         mathDifference: mathDifference,
         mathError: mathError,
-        estimateComparison: comparison(estimateDifference, comparisonEstimateTotal,
-          complete ? (comparisonEstimateTotal === null ? "The estimate is missing for every item." : null) :
-            "A complete current-scope bid total is unavailable."),
         budgetComparison: comparison(budgetDifference, budget,
           budget === null ? "No project budget is entered." :
             (complete ? null : "A complete current-scope bid total is unavailable.")),
-        estimatePercentageOfTotal: estimateDifference === null || comparisonEstimateTotal === null || comparisonEstimateTotal === 0
-          ? null
-          : estimateDifference / comparisonEstimateTotal * 100,
         budgetPercentageOfTotal: budgetDifference === null || budget === null || budget === 0
           ? null
           : budgetDifference / budget * 100,
         levelingTotal: levelingTotal,
         includedAlternatesTotal: includedAlternatesTotal,
+        plannedDurationDays: duration.plannedDays,
+        duration: duration,
         alternateDetails: alternateDetails,
         adjustedTotal: adjustedTotal,
         completeness: completeness,
@@ -439,6 +461,7 @@
     const flags = [];
     const skips = [];
     const thresholdPercent = threshold;
+    const itemMedians = items.map(function () { return null; });
     items.forEach(function (item, itemIndex) {
       const validPrices = eligibleBids.map(function (bid) {
         return bid.prices[itemIndex];
@@ -457,13 +480,7 @@
           reason: "The median bid price is zero."
         });
       }
-      if (estimates[itemIndex] === null || estimates[itemIndex] === 0) {
-        skips.push({
-          itemNumber: itemNumbers[itemIndex],
-          comparison: "estimate",
-          reason: estimates[itemIndex] === null ? "The estimate is missing." : "The estimate is zero."
-        });
-      }
+      itemMedians[itemIndex] = validPrices.length >= 3 && itemMedian !== null && itemMedian > 0 ? itemMedian : null;
 
       eligibleBids.forEach(function (bid) {
         const price = bid.prices[itemIndex];
@@ -513,22 +530,6 @@
           });
           flags.push(amountFlag);
           bid.flags.push(amountFlag);
-        }
-        if (estimates[itemIndex] !== null && estimates[itemIndex] > 0) {
-          const percent = Math.abs(price - estimates[itemIndex]) / estimates[itemIndex] * 100;
-          if (percent / 100 > thresholdRatio) {
-            const direction = price > estimates[itemIndex] ? "above" : "below";
-            const flag = Object.assign({}, base, {
-              type: "Far from the estimate",
-              comparedTo: estimates[itemIndex],
-              differencePercent: percent,
-              message: itemDescription(item) + ": $" + price.toFixed(2) + "/" + item.unit + " is " +
-                percent.toFixed(1) + "% " + direction + " the estimate of $" +
-                estimates[itemIndex].toFixed(2) + "/" + item.unit + "."
-            });
-            flags.push(flag);
-            bid.flags.push(flag);
-          }
         }
         if (validPrices.length >= 3 && itemMedian !== null && itemMedian > 0) {
           const percent = Math.abs(price - itemMedian) / itemMedian * 100;
@@ -582,10 +583,10 @@
       const highItems = [];
       const lowItems = [];
       items.forEach(function (item, index) {
-        const estimate = estimates[index];
+        const itemMedian = itemMedians[index];
         const price = bid.prices[index];
-        if (estimate === null || estimate === 0 || price === null) return;
-        const difference = (price - estimate) / estimate;
+        if (itemMedian === null || price === null) return;
+        const difference = (price - itemMedian) / itemMedian;
         if (difference > thresholdRatio) {
           highItems.push({
             itemNumber: itemNumbers[index],
@@ -607,9 +608,9 @@
           highItems: highItems,
           lowItems: lowItems,
           message: "Possibly unbalanced: high items " +
-            highItems.map(function (entry) { return entry.item + " (" + entry.percentage.toFixed(1) + "% above)"; }).join(", ") +
+            highItems.map(function (entry) { return entry.item + " (" + entry.percentage.toFixed(1) + "% above the median bid)"; }).join(", ") +
             "; low items " +
-            lowItems.map(function (entry) { return entry.item + " (" + entry.percentage.toFixed(1) + "% below)"; }).join(", ") + "."
+            lowItems.map(function (entry) { return entry.item + " (" + entry.percentage.toFixed(1) + "% below the median bid)"; }).join(", ") + "."
         };
         unbalanced.push(flag);
         bid.flags.push(flag);
@@ -660,7 +661,7 @@
         : { factors: { price: null, schedule: null, safety: null, experience: null }, score: null, status: "N/A", omittedFactors: ["Price", "Schedule", "Safety", "Experience"], reasons: { eligibility: "Bid is not eligible for current comparisons." } };
       if (bid.eligible) {
         const scoreFlagTypes = {
-          schedule: "Missing schedule",
+          schedule: "Missing planned duration",
           safety: "Missing safety score",
           experience: "Missing experience score"
         };
@@ -669,14 +670,14 @@
           const flag = {
             bidder: bid.bidder,
             type: scoreFlagTypes[factor],
-            message: factor.charAt(0).toUpperCase() + factor.slice(1) + ": " + bid.score.reasons[factor]
+            message: (factor === "schedule" ? "Schedule" : factor.charAt(0).toUpperCase() + factor.slice(1)) + ": " + bid.score.reasons[factor]
           };
           flags.push(flag);
           bid.flags.push(flag);
         });
       }
       const flaggedItemNumbers = new Set(bid.flags.filter(function (flag) {
-        return flag.type === "Far from the estimate" || flag.type === "Far from the other bids";
+        return flag.type === "Far from the other bids";
       }).map(function (flag) {
         return flag.itemNumber;
       }));
@@ -685,8 +686,8 @@
         missingPrices: Math.min(30, bid.missingItems.length * 10),
         itemFlags: Math.min(20, flaggedItemNumbers.size * 5),
         unbalanced: bid.flags.some(function (flag) { return flag.type === "Possibly unbalanced"; }) ? 15 : 0,
-        estimateDifference: bid.complete && comparisonEstimateTotal !== null && comparisonEstimateTotal > 0 &&
-            Math.abs((bid.calculatedTotal - comparisonEstimateTotal) / comparisonEstimateTotal) > 0.1 ? 10 : 0
+        budgetDifference: bid.complete && budget !== null && budget > 0 &&
+            Math.abs((bid.calculatedTotal - budget) / budget) > 0.1 ? 10 : 0
       };
       bid.riskBreakdown = riskBreakdown;
       bid.risk = bid.eligible
@@ -703,12 +704,10 @@
           description: itemDescription(item),
           unit: item.unit,
           quantity: quantities[index],
-          estimateUnitPrice: estimates[index],
-          estimateAmount: estimateAmounts[index]
+          medianUnitPrice: itemMedians[index]
         };
       }),
-      estimateTotal: estimateCount ? estimateTotal : null,
-      estimateOmittedItems: itemNumbers.filter(function (_, index) { return estimates[index] === null; }),
+      dailyTimeCost: durationScenario.dailyCost,
       budget: budget,
       bids: resultBids,
       eligibleBids: eligibleBids,
@@ -726,7 +725,7 @@
     };
   }
 
-  function calculateWhatIf(project, quantityChanges) {
+  function calculateWhatIf(project, quantityChanges, durationScenario) {
     const changes = quantityChanges || {};
     const updatedItems = project.items.map(function (item, index) {
       const key = itemNumber(item, index);
@@ -735,7 +734,10 @@
       if (quantity === null || quantity < 0) throw new RangeError("What-if quantity cannot be negative.");
       return Object.assign({}, item, { quantity: quantity });
     });
-    return calculateProject(Object.assign({}, project, { items: updatedItems }), { allowZeroQuantities: true });
+    return calculateProject(Object.assign({}, project, { items: updatedItems }), {
+      allowZeroQuantities: true,
+      duration: durationScenario
+    });
   }
 
   function calculateCrossovers(project, targetItemNumber) {

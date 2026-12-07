@@ -3,6 +3,7 @@
 
   const UNITS = Object.freeze(["LS", "EA", "LF", "SF", "SY", "CY", "TON", "GAL", "LB", "HR", "DAY", "MO"]);
   const INTEGER_UNITS = new Set(["LS", "EA", "DAY"]);
+  const PLANNED_DURATION_LABEL = "Total planned duration (calendar days)";
   const HEADER = ["Record Type", "Key", "Description", "Unit", "Quantity", "Unit Price ($)", "Amount ($)", "Response"];
   const encoder = typeof TextEncoder === "undefined" ? null : new TextEncoder();
   const HASH_CONSTANTS = [
@@ -699,7 +700,7 @@
     if (scheduleRow && scheduleRow[7].trim()) {
       const scheduleValue = Number(scheduleRow[7]);
       if (Number.isInteger(scheduleValue) && scheduleValue >= 0 && scheduleValue <= 3650) scheduleDays = scheduleValue;
-      else importedProblems.push(problem(rows.indexOf(scheduleRow) + 1, "Response", "Schedule", "Enter a whole number from 0 to 3,650 days.", null, scheduleRow[7]));
+      else importedProblems.push(problem(rows.indexOf(scheduleRow) + 1, "Response", "Total planned duration", "Enter a whole number of calendar days from 0 to 3,650.", null, scheduleRow[7]));
     }
     const checklist = rows.filter(function (row) { return row[0] === "CHECKLIST"; }).map(function (row) {
       const answer = row[7].trim().toLowerCase();
@@ -817,7 +818,7 @@
       ? null
       : Number(input.scheduleDays);
     if (scheduleDays !== null && (!Number.isInteger(scheduleDays) || scheduleDays < 0 || scheduleDays > 3650)) {
-      throw new RangeError("Schedule must be a whole number from 0 to 3,650 days.");
+      throw new RangeError("Total planned duration must be a whole number from 0 to 3,650 calendar days.");
     }
     const checklist = revision.checklist.map(function (_, index) {
       const answer = String((input.checklist || [])[index] ?? "");
@@ -884,7 +885,7 @@
     const help = [
       [{ value: "How to fill in this BidWise bid sheet", style: "title" }, { value: "" }],
       [{ value: "" }, { value: "" }],
-      [{ value: "Yellow", style: "legendRequired" }, { value: "Required. Fill in your bidder name, bid date (YYYY-MM-DD), every unit price ($ per unit), Total Bid ($), schedule (calendar days) and each checklist answer (Yes or No)." }],
+      [{ value: "Yellow", style: "legendRequired" }, { value: "Required. Fill in your bidder name, bid date (YYYY-MM-DD), every unit price ($ per unit), Total Bid ($), total planned duration (calendar days) and each checklist answer (Yes or No)." }],
       [{ value: "Light yellow", style: "legendOptional" }, { value: "Optional. Amount ($) = Quantity × Unit Price. BidWise recalculates it and only shows yours for comparison." }],
       [{ value: "Gray", style: "legendLocked" }, { value: "Locked. Set by the owner. Do not change, add or delete rows or columns, or the bid sheet will be rejected." }],
       [{ value: "" }, { value: "" }],
@@ -1050,7 +1051,7 @@
     if (values.scheduleDays !== undefined) {
       const days = values.scheduleDays === "" || values.scheduleDays === null ? null : Number(values.scheduleDays);
       if (days !== null && (!Number.isInteger(days) || days < 0 || days > 3650)) {
-        throw new RangeError("Schedule must be a whole number from 0 to 3,650 days.");
+        throw new RangeError("Total planned duration must be a whole number from 0 to 3,650 calendar days.");
       }
       next.scheduleDays = days;
     }
@@ -1083,7 +1084,7 @@
       if (clearAmount) next.alternateAmounts[i] = null;
     });
     note("Submitted total ($)", before.submittedTotal, next.submittedTotal);
-    note("Schedule (calendar days)", before.scheduleDays, next.scheduleDays);
+    note("Total planned duration (calendar days)", before.scheduleDays, next.scheduleDays);
     checklistKeys.forEach(function (key, i) { note("Checklist: " + rowKey(key), before.checklist[i] ?? null, next.checklist[i] ?? null); });
     if (!changes.length) throw new Error("No values changed. Change at least one value before saving the edit.");
 
@@ -1189,9 +1190,6 @@
       addRowInput(document, row, "description", item.description, { label: type + " description" });
       addRowInput(document, row, "unit", item.unit, { label: type + " unit", select: UNITS });
       addRowInput(document, row, "quantity", item.quantity, { label: type + " quantity", inputMode: "decimal" });
-      addRowInput(document, row, "estimateUnitPrice", item.estimateUnitPrice, {
-        label: type + " engineer estimate per unit", type: "number", min: 0, step: "any"
-      });
       const actionCell = createElement(document, "td");
       const remove = createElement(document, "button", "Remove", "button button-secondary row-remove");
       remove.type = "button";
@@ -1230,10 +1228,11 @@
     const addAlternate = document.getElementById("add-alternate");
     const revisionButton = document.getElementById("save-revision");
     if (!project.items.length) {
-      project.items.push({ number: "1", description: "", unit: "LS", quantity: "1", estimateUnitPrice: null });
+      project.items.push({ number: "1", description: "", unit: "LS", quantity: "1" });
     }
     project.alternates = project.alternates || [];
-    project.schedules = project.schedules || [];
+    project.items.concat(project.alternates).forEach(function (row) { delete row.estimateUnitPrice; });
+    project.schedules = [PLANNED_DURATION_LABEL];
     project.checklist = project.checklist || [];
     project.templateRevisions = project.templateRevisions || [];
 
@@ -1241,7 +1240,7 @@
       project.project.name = document.getElementById("project-name").value;
       project.project.bidDueDate = document.getElementById("bid-due-date").value;
       project.project.instructions = document.getElementById("project-instructions").value;
-      project.schedules = parseLines(document.getElementById("schedule-definitions").value);
+      project.schedules = [PLANNED_DURATION_LABEL];
       project.checklist = parseLines(document.getElementById("checklist-definitions").value);
       [itemBody, alternateBody].forEach(function (tbody) {
         Array.from(tbody.querySelectorAll("tr")).forEach(function (row) {
@@ -1249,12 +1248,7 @@
           const target = targetRows[Number(row.dataset.index)];
           if (!target) return;
           row.querySelectorAll("[data-field]").forEach(function (input) {
-            const field = input.dataset.field;
-            if (field === "estimateUnitPrice") {
-              target[field] = input.value === "" ? null : Number(input.value);
-            } else {
-              target[field] = input.value;
-            }
+            target[input.dataset.field] = input.value;
           });
         });
       });
@@ -1293,7 +1287,6 @@
       document.getElementById("project-name").value = project.project.name || "";
       document.getElementById("bid-due-date").value = project.project.bidDueDate || "";
       document.getElementById("project-instructions").value = project.project.instructions || "";
-      document.getElementById("schedule-definitions").value = project.schedules.map(rowKey).join("\n");
       document.getElementById("checklist-definitions").value = project.checklist.map(rowKey).join("\n");
       renderAllRows();
     }
@@ -1315,8 +1308,7 @@
         number: nextNumber(project.items),
         description: "",
         unit: "LS",
-        quantity: "1",
-        estimateUnitPrice: null
+        quantity: "1"
       });
       renderAllRows();
       notifyProjectChanged();
@@ -1328,8 +1320,7 @@
         number: nextNumber(project.alternates),
         description: "",
         unit: "EA",
-        quantity: "1",
-        estimateUnitPrice: null
+        quantity: "1"
       });
       renderAllRows();
       notifyProjectChanged();
@@ -1393,6 +1384,7 @@
   }
 
   const api = Object.freeze({
+    PLANNED_DURATION_LABEL: PLANNED_DURATION_LABEL,
     units: UNITS,
     buildCsv: buildCsv,
     createTypedBid: createTypedBid,

@@ -65,7 +65,7 @@
       <div class="tab-intro">
         <div>
           <h2>Bid Sheet Designer</h2>
-          <p>Design the contractor-facing request sheet, save immutable revisions, and download a highlighted Excel sheet (or CSV) for contractors. Engineer estimates stay private.</p>
+          <p>Design the contractor-facing request sheet, save immutable revisions, and download a highlighted Excel sheet (or CSV) for contractors.</p>
         </div>
       </div>
       <form class="designer-form" id="designer-form">
@@ -90,28 +90,28 @@
           </div>
           <div class="table-scroll">
             <table class="editor-table">
-              <thead><tr><th scope="col">No.</th><th scope="col">Description</th><th scope="col">Unit</th><th scope="col">Quantity</th><th scope="col">Engineer estimate / unit ($)</th><th scope="col">Action</th></tr></thead>
+              <thead><tr><th scope="col">No.</th><th scope="col">Description</th><th scope="col">Unit</th><th scope="col">Quantity</th><th scope="col">Action</th></tr></thead>
               <tbody id="item-rows"></tbody>
             </table>
           </div>
         </section>
         <section class="designer-section" aria-labelledby="alternates-heading">
           <div class="section-heading">
-            <div><h3 id="alternates-heading">Alternates</h3><p class="field-help">Optional contractor-priced work. Estimates never appear on the request sheet.</p></div>
+            <div><h3 id="alternates-heading">Alternates</h3><p class="field-help">Optional contractor-priced work.</p></div>
             <button class="button button-secondary" id="add-alternate" type="button">Add alternate</button>
           </div>
           <div class="table-scroll">
             <table class="editor-table">
-              <thead><tr><th scope="col">No.</th><th scope="col">Description</th><th scope="col">Unit</th><th scope="col">Quantity</th><th scope="col">Engineer estimate / unit ($)</th><th scope="col">Action</th></tr></thead>
+              <thead><tr><th scope="col">No.</th><th scope="col">Description</th><th scope="col">Unit</th><th scope="col">Quantity</th><th scope="col">Action</th></tr></thead>
               <tbody id="alternate-rows"></tbody>
             </table>
           </div>
         </section>
         <div class="form-grid">
-          <label class="designer-section">Schedule questions
-            <textarea id="schedule-definitions" rows="3" placeholder="One question per line"></textarea>
-            <span class="field-help">Each non-empty line appears on the contractor sheet.</span>
-          </label>
+          <div class="designer-section" id="planned-duration-note">
+            <h3>Total planned duration</h3>
+            <p class="field-help">Every bid sheet asks each contractor for one total planned duration, in calendar days (whole number, 0–3,650). It is a yellow cell on the Excel sheet, feeds the schedule score and can be tested on the Adjust tab.</p>
+          </div>
           <label class="designer-section">Checklist questions
             <textarea id="checklist-definitions" rows="3" placeholder="One question per line"></textarea>
             <span class="field-help">Contractors answer Yes or No.</span>
@@ -172,7 +172,7 @@
           <div class="form-grid">
             <label>Bidder name<input id="typed-bidder" type="text" maxlength="100" required></label>
             <label>Bid date<input id="typed-bid-date" type="date"></label>
-            <label>Proposed duration (calendar days)<input id="typed-schedule" type="number" min="0" max="3650" step="1"></label>
+            <label>Total planned duration (calendar days)<input id="typed-schedule" type="number" min="0" max="3650" step="1"></label>
             <label>Submitted total ($)<input id="typed-total" type="number" min="0" step="any"></label>
           </div>
           <h4>Base bid prices</h4>
@@ -199,7 +199,7 @@
     <section class="workspace" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" data-panel="compare" tabindex="0" hidden>
       <div class="tab-intro">
         <div>
-          <h2>Compare</h2><p>Review bid amounts, current-scope totals, rankings, estimate differences and warning flags. Low-bid highlighting is not an award decision.</p></div></div>
+          <h2>Compare</h2><p>Review bid amounts, current-scope totals, rankings, budget differences and warning flags. Low-bid highlighting is not an award decision.</p></div></div>
       <section class="designer-section" aria-labelledby="comparison-settings-heading">
         <div class="section-heading"><h3 id="comparison-settings-heading">Comparison settings</h3><button class="button button-primary" id="recalculate-project" type="button">Recalculate current project</button></div>
         <div class="form-grid">
@@ -216,8 +216,8 @@
         <div id="comparison-skips" class="analysis-notes"></div>
       </section>
       <section class="designer-section" aria-labelledby="item-comparison-heading">
-        <h3 id="item-comparison-heading">Item prices compared with estimates</h3>
-        <p class="field-help">The percentage is N/A when an estimate is zero or missing. A warning icon and outline indicate a threshold flag.</p>
+        <h3 id="item-comparison-heading">Item prices compared with the median bid</h3>
+        <p class="field-help">The percentage is N/A when fewer than 3 eligible bids price an item or the median is $0.00. A warning icon and outline indicate a threshold flag.</p>
         <div class="table-scroll"><table id="item-comparison-grid" class="data-table comparison-table"></table></div>
       </section>
       <section class="designer-section" aria-labelledby="warning-flags-heading">
@@ -229,22 +229,29 @@
         <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Item</th><th scope="col">Flag type</th><th scope="col">Message</th><th scope="col">Note (optional)</th></tr></thead><tbody id="warning-flag-rows"></tbody></table></div>
       </section>
       <section class="designer-section chart-card" aria-labelledby="bid-total-chart-heading">
-        <h3 id="bid-total-chart-heading">Bid totals vs. estimate</h3>
+        <h3 id="bid-total-chart-heading">Bid totals vs. budget</h3>
         <p class="field-help">Eligible complete current-scope adjusted totals are shown. Unreviewed outdated and incomplete totals are excluded; reviewed outdated bids are never highlighted as current-revision low bidders.</p>
-        <div class="chart-container"><canvas id="bid-total-chart" role="img" aria-label="Bid totals compared with the estimate and project budget"></canvas></div>
-        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Adjusted total ($)</th><th scope="col">Estimate total ($)</th><th scope="col">Budget ($)</th></tr></thead><tbody id="bid-total-chart-values"></tbody></table></div>
+        <div class="chart-container"><canvas id="bid-total-chart" role="img" aria-label="Bid totals compared with the approved project budget, in dollars"></canvas></div>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Adjusted total ($)</th><th scope="col">Budget ($)</th></tr></thead><tbody id="bid-total-chart-values"></tbody></table></div>
       </section>
     </section>
 
     <section class="workspace" id="panel-adjust" role="tabpanel" aria-labelledby="tab-adjust" data-panel="adjust" tabindex="0" hidden>
       <div class="tab-intro">
         <div>
-          <h2>Adjust</h2><p>Explore leveling, alternate inclusion and quantity scenarios without changing original bid prices or quantities.</p></div></div>
+          <h2>Adjust</h2><p>Explore leveling, alternate inclusion, quantity and duration scenarios without changing original bid prices, quantities or durations.</p></div></div>
       <section class="designer-section" aria-labelledby="what-if-heading">
         <h3 id="what-if-heading">What-if quantities</h3>
         <p class="field-help">Enter a scenario quantity. A zero quantity is allowed for what-if analysis; original bid-sheet quantities remain unchanged.</p>
         <div class="table-scroll"><table class="editor-table"><thead><tr><th scope="col">Item</th><th scope="col">Current quantity</th><th scope="col">What-if quantity</th></tr></thead><tbody id="what-if-rows"></tbody></table></div>
         <button class="button button-secondary" id="reset-what-if" type="button">Reset what-if quantities</button>
+      </section>
+      <section class="designer-section" aria-labelledby="what-if-duration-heading">
+        <h3 id="what-if-duration-heading">What-if durations</h3>
+        <p class="field-help">Try a different duration for any bidder. Time-related cost change ($) = (what-if days − planned days) × daily cost ($ per calendar day). It is added to the what-if adjusted total below; submitted bids never change.</p>
+        <label class="inline-label">Daily time-related cost ($ per calendar day)<input id="daily-time-cost" type="number" min="0" step="any" value="0"></label>
+        <div class="table-scroll"><table class="editor-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Total planned duration (calendar days)</th><th scope="col">What-if duration (calendar days)</th><th scope="col">Change (calendar days)</th><th scope="col">Time-related cost change ($)</th></tr></thead><tbody id="what-if-duration-rows"></tbody></table></div>
+        <button class="button button-secondary" id="reset-what-if-duration" type="button">Reset what-if durations</button>
       </section>
       <section class="designer-section" aria-labelledby="alternate-controls-heading">
         <h3 id="alternate-controls-heading">Alternate inclusion</h3>
@@ -258,7 +265,7 @@
       <section class="designer-section" aria-labelledby="adjusted-results-heading">
         <h3 id="adjusted-results-heading">Original and adjusted comparison</h3>
         <p class="field-help">Outdated bids' submitted totals and matched-item subtotals are shown separately in Compare. These ranks use complete current-scope totals only.</p>
-        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Original current-scope total ($)</th><th scope="col">Original current-scope rank</th><th scope="col">Adjusted total ($)</th><th scope="col">Adjusted rank</th><th scope="col">What-if adjusted total ($)</th><th scope="col">What-if rank</th></tr></thead><tbody id="adjusted-result-rows"></tbody></table></div>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Original current-scope total ($)</th><th scope="col">Original current-scope rank</th><th scope="col">Adjusted total ($)</th><th scope="col">Adjusted rank</th><th scope="col">Time-related cost change ($)</th><th scope="col">What-if adjusted total ($)</th><th scope="col">What-if rank</th></tr></thead><tbody id="adjusted-result-rows"></tbody></table></div>
       </section>
       <section class="designer-section" aria-labelledby="crossover-heading">
         <h3 id="crossover-heading">Low-bid crossover</h3>
@@ -284,8 +291,8 @@
         <p class="field-help">Best-value and completeness scores: higher is better. Risk score: higher is worse. Partial scores are informational and are not ranked.</p>
       </section>
       <section class="designer-section" aria-labelledby="bidder-score-inputs-heading">
-        <h3 id="bidder-score-inputs-heading">Bidder schedule and evaluation inputs</h3>
-        <div class="table-scroll"><table class="editor-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Schedule (calendar days)</th><th scope="col">Safety (0–100 points)</th><th scope="col">Experience (0–100 points)</th></tr></thead><tbody id="bidder-score-input-rows"></tbody></table></div>
+        <h3 id="bidder-score-inputs-heading">Bidder evaluation inputs</h3>
+        <div class="table-scroll"><table class="editor-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Total planned duration (calendar days, from bid sheet)</th><th scope="col">Safety (0–100 points)</th><th scope="col">Experience (0–100 points)</th></tr></thead><tbody id="bidder-score-input-rows"></tbody></table></div>
       </section>
       <section class="designer-section" aria-labelledby="score-table-heading">
         <h3 id="score-table-heading">Eligible bidder scores</h3>
@@ -398,7 +405,7 @@
       <dt>Lump sum (LS)</dt><dd>A single price for the complete described item of work.</dd>
       <dt>Unit price</dt><dd>The bidder's price for one unit of an item.</dd>
       <dt>Amount (extended price)</dt><dd>Quantity multiplied by unit price.</dd>
-      <dt>Engineer's estimate</dt><dd>The owner's estimated price for the work, used as a comparison reference.</dd>
+      <dt>Total planned duration</dt><dd>The number of calendar days a contractor plans to take to finish the work, entered on the bid sheet.</dd>
       <dt>Low bidder</dt><dd>The eligible bidder with the lowest complete, comparable total. This is not an award decision.</dd>
       <dt>Leveling</dt><dd>A documented adjustment used to compare bids on a consistent basis.</dd>
       <dt>Alternate</dt><dd>Optional work that can be included or excluded from a comparison.</dd>

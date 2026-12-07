@@ -437,7 +437,7 @@
     const head = document.createElement("thead");
     const groupRow = document.createElement("tr");
     const itemGroup = makeCell(document, "Bid items", "th");
-    itemGroup.colSpan = 5;
+    itemGroup.colSpan = 4;
     groupRow.appendChild(itemGroup);
     bidders.forEach(function (bid) {
       const group = makeCell(document,
@@ -449,7 +449,7 @@
     });
     head.appendChild(groupRow);
     const detailRow = document.createElement("tr");
-    ["Item No. / description", "Unit", "Quantity", "Estimate unit price ($)", "Estimate amount ($)"].concat(
+    ["Item No. / description", "Unit", "Quantity", "Median bid unit price ($)"].concat(
       bidders.reduce(function (columns) {
         return columns.concat(["Match", "Unit price ($)", "Submitted amount ($)", "Calculated amount ($)", "Flags"]);
       }, [])
@@ -469,8 +469,7 @@
       row.appendChild(itemCell);
       row.appendChild(makeCell(document, item.unit));
       row.appendChild(makeCell(document, formatNumber(item.quantity)));
-      row.appendChild(makeCell(document, formatMoney(item.estimateUnitPrice)));
-      row.appendChild(makeCell(document, formatMoney(item.estimateAmount)));
+      row.appendChild(makeCell(document, item.medianUnitPrice === null ? "N/A — fewer than 3 prices or $0.00" : formatMoney(item.medianUnitPrice) + "/" + item.unit));
       bidders.forEach(function (bid) {
         const flags = flagsForItem(bid, item.number);
         const matchCell = makeCell(document, matchStatusFor(bid, item.number));
@@ -505,7 +504,7 @@
       ["Leveling total", function (bid) { return formatMoney(bid.levelingTotal); }],
       ["Included alternates total", function (bid) { return formatMoney(bid.includedAlternatesTotal); }],
       ["Adjusted total", function (bid) { return formatMoney(bid.adjustedTotal); }],
-      ["Difference from estimate", function (bid) { return comparisonText(bid.estimateComparison); }],
+      ["Total planned duration", function (bid) { return bid.plannedDurationDays === null ? "N/A — not provided" : formatNumber(bid.plannedDurationDays) + " calendar days"; }],
       ["Difference from budget", function (bid) { return comparisonText(bid.budgetComparison); }],
       ["Rank", function (bid) { return bid.rank === null ? bid.rankStatus : "Rank " + bid.rank; }]
     ];
@@ -513,7 +512,7 @@
       const row = document.createElement("tr");
       const label = makeCell(document, entry[0], "th");
       label.scope = "row";
-      label.colSpan = 5;
+      label.colSpan = 4;
       row.appendChild(label);
       bidders.forEach(function (bid) {
         const value = makeCell(document, entry[1](bid));
@@ -532,10 +531,7 @@
       (lowBids.length
         ? "Lowest comparable current-revision bid" + (lowBids.length === 1 ? ": " : "s: ") +
           lowBids.map(function (bid) { return bid.bidder; }).join(", ") + "."
-        : "No complete current-revision low bid is available.") +
-      (result.estimateOmittedItems.length
-        ? " Items without an estimate are excluded from the estimate total: " + result.estimateOmittedItems.join(", ") + "."
-        : "");
+        : "No complete current-revision low bid is available.");
   }
 
   function renderItemComparisonGrid(result) {
@@ -543,8 +539,8 @@
     table.replaceChildren();
     const bidders = resultBids(result);
     const head = document.createElement("thead");
-    tableHeaderRow(head, ["Item", "Unit", "Estimate unit price ($)"].concat(bidders.map(function (bid) {
-      return bid.bidder + " (% from estimate)";
+    tableHeaderRow(head, ["Item", "Unit", "Median bid unit price ($)"].concat(bidders.map(function (bid) {
+      return bid.bidder + " (% from median bid)";
     })));
     table.appendChild(head);
     const body = document.createElement("tbody");
@@ -552,18 +548,18 @@
       const row = document.createElement("tr");
       row.appendChild(makeCell(document, item.number + " — " + item.description));
       row.appendChild(makeCell(document, item.unit));
-      row.appendChild(makeCell(document, formatMoney(item.estimateUnitPrice)));
+      row.appendChild(makeCell(document, formatMoney(item.medianUnitPrice)));
       bidders.forEach(function (bid) {
         const price = bid.prices[index];
-        const estimate = item.estimateUnitPrice;
+        const median = item.medianUnitPrice;
         const cell = document.createElement("td");
         if (price === null) {
           cell.textContent = "N/A — no unit price";
-        } else if (estimate === null || estimate === 0) {
-          cell.textContent = "N/A — estimate is " + (estimate === 0 ? "zero" : "missing");
+        } else if (median === null) {
+          cell.textContent = "N/A — needs 3 or more eligible prices and a median above $0.00";
           cell.title = cell.textContent;
         } else {
-          const difference = (price - estimate) / estimate * 100;
+          const difference = (price - median) / median * 100;
           cell.textContent = formatPercent(difference) + (difference > 0 ? " above" : difference < 0 ? " below" : " equal");
           if (Math.abs(difference) > result.threshold) {
             cell.classList.add("threshold-cell");
@@ -721,7 +717,6 @@
       const row = document.createElement("tr");
       row.appendChild(makeCell(document, bid.bidder));
       row.appendChild(makeCell(document, formatMoney(bid.adjustedTotal)));
-      row.appendChild(makeCell(document, formatMoney(result.estimateTotal)));
       row.appendChild(makeCell(document, formatMoney(result.budget)));
       values.appendChild(row);
     });
@@ -730,8 +725,7 @@
       data: {
         labels: bidders.map(function (bid) { return bid.bidder; }),
         datasets: [
-          { label: "Adjusted total ($)", data: bidders.map(function (bid) { return bid.adjustedTotal; }), backgroundColor: "#183c52" },
-          { label: "Estimate total ($)", data: bidders.map(function () { return result.estimateTotal; }), backgroundColor: "#bd6b36" }
+          { label: "Adjusted total ($)", data: bidders.map(function (bid) { return bid.adjustedTotal; }), backgroundColor: "#183c52" }
         ].concat(result.budget === null ? [] : [
           { label: "Approved budget ($)", data: bidders.map(function () { return result.budget; }), backgroundColor: "#6c8c75" }
         ])
@@ -774,6 +768,89 @@
       row.appendChild(cell);
       body.appendChild(row);
     });
+  }
+
+  function durationKey(bid, index) {
+    return bid.id !== undefined && bid.id !== null ? String(bid.id) : String(index);
+  }
+
+  function durationScenario() {
+    const settings = state.project.settings || {};
+    return {
+      dailyCost: settings.dailyTimeCost ?? 0,
+      days: Object.assign({}, settings.whatIfDurations || {})
+    };
+  }
+
+  function renderDurationRows(result) {
+    const body = document.getElementById("what-if-duration-rows");
+    const dailyInput = document.getElementById("daily-time-cost");
+    if (document.activeElement !== dailyInput) {
+      dailyInput.value = String(state.project.settings.dailyTimeCost ?? 0);
+    }
+    body.replaceChildren();
+    const scenario = global.BidWise.calc.calculateWhatIf(state.project, state.whatIfQuantities, durationScenario());
+    resultBids(result).forEach(function (bid) {
+      const index = result.bids.indexOf(bid);
+      const duration = scenario.bids[index].duration;
+      const key = durationKey(bid.source, state.project.bids.indexOf(bid.source));
+      const row = document.createElement("tr");
+      row.appendChild(makeCell(document, bid.bidder));
+      row.appendChild(makeCell(document, duration.plannedDays === null
+        ? "N/A — not on the bid sheet"
+        : formatNumber(duration.plannedDays) + " calendar days"));
+      const cell = document.createElement("td");
+      if (duration.plannedDays === null) {
+        cell.textContent = "N/A — add a planned duration with Edit on the Bid Entry tab";
+      } else {
+        const input = document.createElement("input");
+        input.type = "number";
+        input.min = "0";
+        input.max = "3650";
+        input.step = "1";
+        input.value = String(duration.whatIfDays);
+        input.dataset.durationKey = key;
+        input.setAttribute("aria-label", "What-if duration for " + bid.bidder + " in calendar days");
+        cell.appendChild(input);
+      }
+      row.appendChild(cell);
+      row.appendChild(makeCell(document, duration.changeDays === null
+        ? "N/A"
+        : (duration.changeDays > 0 ? "+" : "") + formatNumber(duration.changeDays) + " calendar days"));
+      row.appendChild(makeCell(document, duration.plannedDays === null ? "N/A — no planned duration" : formatMoney(duration.timeAdjustment)));
+      body.appendChild(row);
+    });
+  }
+
+  function saveDurationWhatIf(input) {
+    const settings = state.project.settings;
+    const previousDays = Object.assign({}, settings.whatIfDurations || {});
+    const previousCost = settings.dailyTimeCost;
+    if (input.id === "daily-time-cost") {
+      const cost = parseOptionalNumber(input.value);
+      if (cost === null || cost < 0) {
+        renderAnalysis();
+        setAnalysisStatus("Daily time-related cost must be $0.00 per calendar day or more.", "error");
+        return;
+      }
+      settings.dailyTimeCost = cost;
+    } else {
+      const nextDays = Object.assign({}, previousDays);
+      if (input.value === "") delete nextDays[input.dataset.durationKey];
+      else nextDays[input.dataset.durationKey] = Number.isFinite(Number(input.value)) ? Number(input.value) : input.value;
+      settings.whatIfDurations = nextDays;
+    }
+    try {
+      global.BidWise.calc.calculateWhatIf(state.project, state.whatIfQuantities, durationScenario());
+    } catch (error) {
+      settings.whatIfDurations = previousDays;
+      if (previousCost === undefined) delete settings.dailyTimeCost; else settings.dailyTimeCost = previousCost;
+      renderAnalysis();
+      setAnalysisStatus("Invalid what-if duration: " + error.message, "error");
+      return;
+    }
+    markProjectChanged();
+    renderAnalysis();
   }
 
   function renderAlternateControls() {
@@ -849,7 +926,7 @@
   function renderAdjustedResults(result) {
     const body = document.getElementById("adjusted-result-rows");
     body.replaceChildren();
-    const scenario = global.BidWise.calc.calculateWhatIf(state.project, state.whatIfQuantities);
+    const scenario = global.BidWise.calc.calculateWhatIf(state.project, state.whatIfQuantities, durationScenario());
     resultBids(result).forEach(function (bid) {
       const index = result.bids.indexOf(bid);
       const scenarioBid = scenario.bids[index];
@@ -860,6 +937,7 @@
         bid.rank === null ? bid.rankStatus : "Rank " + bid.rank,
         formatMoney(bid.adjustedTotal),
         bid.adjustedRank === null ? bid.adjustedRankStatus : "Rank " + bid.adjustedRank,
+        scenarioBid.duration.plannedDays === null ? "N/A — no planned duration" : formatMoney(scenarioBid.duration.timeAdjustment),
         formatMoney(scenarioBid.adjustedTotal),
         scenarioBid.adjustedRank === null ? scenarioBid.adjustedRankStatus : "Rank " + scenarioBid.adjustedRank
       ].forEach(function (value, column) {
@@ -966,8 +1044,10 @@
     resultBids(result).forEach(function (bid) {
       const row = document.createElement("tr");
       row.appendChild(makeCell(document, bid.bidder));
+      row.appendChild(makeCell(document, bid.plannedDurationDays === null
+        ? "N/A — not on the bid sheet"
+        : formatNumber(bid.plannedDurationDays) + " calendar days"));
       [
-        ["scheduleDays", "number", "0", "3650", "1", "Schedule days for " + bid.bidder],
         ["safetyPoints", "number", "0", "100", "1", "Safety points for " + bid.bidder],
         ["experiencePoints", "number", "0", "100", "1", "Experience points for " + bid.bidder]
       ].forEach(function (field) {
@@ -1056,9 +1136,9 @@
         const labels = {
           totalMathError: "Total math error",
           missingPrices: "Missing prices",
-          itemFlags: "Estimate or other-bid flags",
+          itemFlags: "Far-from-median flags",
           unbalanced: "Possibly unbalanced",
-          estimateDifference: "Total more than 10% from estimate"
+          budgetDifference: "Total more than 10% from budget"
         };
         return (labels[key] || key) + ": " + bid.riskBreakdown[key] + " points";
       }).join("; ")));
@@ -1123,6 +1203,7 @@
       renderFlagRows(result);
       renderBidTotalChart(result);
       renderWhatIfRows();
+      renderDurationRows(result);
       renderAlternateControls();
       renderLevelingControls(result);
       renderAdjustedResults(result);
@@ -1136,7 +1217,7 @@
         document.getElementById(id).replaceChildren();
       });
       ["warning-flag-rows", "adjusted-result-rows", "score-rows", "bid-total-chart-values",
-        "what-if-rows", "alternate-controls", "bidder-score-input-rows", "best-value-chart-values",
+        "what-if-rows", "what-if-duration-rows", "alternate-controls", "bidder-score-input-rows", "best-value-chart-values",
         "what-if-chart-values", "comparison-skips"].forEach(function (id) {
         document.getElementById(id).replaceChildren();
       });
@@ -1471,8 +1552,7 @@
       data: {
         labels: bidders.map(function (bid) { return bid.bidder; }),
         datasets: [
-          { label: "Adjusted total ($)", data: bidders.map(function (bid) { return bid.adjustedTotal; }), backgroundColor: "#183c52" },
-          { label: "Estimate total ($)", data: bidders.map(function () { return result.estimateTotal; }), backgroundColor: "#bd6b36" }
+          { label: "Adjusted total ($)", data: bidders.map(function (bid) { return bid.adjustedTotal; }), backgroundColor: "#183c52" }
         ].concat(result.budget === null ? [] : [
           { label: "Approved budget ($)", data: bidders.map(function () { return result.budget; }), backgroundColor: "#6c8c75" }
         ])
@@ -1484,7 +1564,7 @@
           x: { title: { display: true, text: "Eligible bidder" } },
           y: { beginAtZero: true, title: { display: true, text: "Dollars ($)" } }
         },
-        plugins: { title: { display: true, text: "Eligible current-scope bid totals vs. estimate" }, legend: { position: "bottom" } }
+        plugins: { title: { display: true, text: "Eligible current-scope bid totals vs. budget" }, legend: { position: "bottom" } }
       }
     });
   }
@@ -1515,7 +1595,6 @@
           return bid.sourceTemplateId || bid.templateId || "Not recorded";
         }))).join(", ") || "Not recorded"],
         ["Approved project budget ($)", reportMoney(result.budget)],
-        ["Engineer's estimate total ($)", reportMoney(result.estimateTotal)],
         ["Flag threshold (%)", reportNumber(result.threshold, "%")],
         ["Scoring weights (%)", scoreFactors.map(function (factor) {
           return factor[1] + " " + reportNumber(result.weights[factor[0]], "%");
@@ -1524,8 +1603,8 @@
         ["Outdated bids still excluded (count)", String(outdatedExcluded.length)]
       ]);
       reportTable(summary, ["Eligible bidder", "Import status", "Submitted total ($)", "Calculated total ($)",
-        "Leveling ($)", "Included alternates ($)", "Adjusted total ($)", "Vs. estimate ($)",
-        "Vs. estimate (%)", "Vs. budget ($)", "Vs. budget (%)",
+        "Leveling ($)", "Included alternates ($)", "Adjusted total ($)", "Total planned duration (calendar days)",
+        "Vs. budget ($)", "Vs. budget (%)",
         "Rank", "Best value (points)", "Score status", "Omitted factors", "Completeness (points)",
         "Risk (points)", "Flags (count)"], bidders.map(function (bid) {
         return [
@@ -1536,8 +1615,7 @@
           reportMoney(bid.levelingTotal),
           reportMoney(bid.includedAlternatesTotal),
           reportMoney(bid.adjustedTotal),
-          reportMoney(bid.estimateComparison.difference),
-          bid.estimatePercentageOfTotal === null ? "N/A — " + (bid.estimateComparison.reason || "estimate is zero or missing") : formatPercent(bid.estimatePercentageOfTotal),
+          reportNumber(bid.plannedDurationDays, "calendar days"),
           reportMoney(bid.budgetComparison.difference),
           bid.budgetPercentageOfTotal === null ? "N/A — " + (bid.budgetComparison.reason || "budget is zero or missing") : formatPercent(bid.budgetPercentageOfTotal),
           bid.adjustedRank === null ? "N/A — " + bid.adjustedRankStatus : String(bid.adjustedRank),
@@ -1581,13 +1659,13 @@
       const totalCanvas = document.createElement("canvas");
       totalCanvas.id = "report-bid-total-chart";
       totalCanvas.setAttribute("role", "img");
-      totalCanvas.setAttribute("aria-label", "Eligible current-scope bid totals compared with the estimate and budget, in dollars");
+      totalCanvas.setAttribute("aria-label", "Eligible current-scope bid totals compared with the approved budget, in dollars");
       totalChart.appendChild(totalCanvas);
       summary.appendChild(totalChart);
 
       const itemSection = reportSection(content, "1. Item comparison", !result.items.length);
       if (result.items.length) reportTable(itemSection,
-        ["Item No.", "Description", "Unit", "Quantity", "Estimate unit price ($)", "Estimate amount ($)"]
+        ["Item No.", "Description", "Unit", "Quantity", "Median bid unit price ($)"]
           .concat(bidders.flatMap(function (bid) {
             return [bid.bidder + " match status", bid.bidder + " unit price ($)",
               bid.bidder + " submitted amount ($)", bid.bidder + " calculated amount ($)",
@@ -1595,7 +1673,7 @@
           })),
         result.items.map(function (item, index) {
           const row = [item.number, item.description, item.unit, reportNumber(item.quantity, item.unit),
-            reportMoney(item.estimateUnitPrice), reportMoney(item.estimateAmount)];
+            reportMoney(item.medianUnitPrice)];
           bidders.forEach(function (bid) {
             const matchStatus = matchStatusFor(bid, item.number);
             const priceAvailable = !bid.outdated || matchStatus === "Matched unchanged";
@@ -1634,6 +1712,23 @@
               reportNumber(whatIf, item.unit)];
           });
         }));
+      if (bidders.length) {
+        const durationResult = global.BidWise.calc.calculateWhatIf(project, state.whatIfQuantities, durationScenario());
+        reportText(adjustmentSection, "Duration what-if: daily time-related cost " +
+          formatMoney(durationResult.dailyTimeCost) + " per calendar day.");
+        reportTable(adjustmentSection,
+          ["Bidder", "Total planned duration (calendar days)", "What-if duration (calendar days)",
+            "Change (calendar days)", "Time-related cost change ($)", "What-if adjusted total ($)"],
+          bidders.map(function (bid) {
+            const whatIfBid = durationResult.bids[result.bids.indexOf(bid)];
+            const duration = whatIfBid.duration;
+            return [bid.bidder, reportNumber(duration.plannedDays, "calendar days"),
+              reportNumber(duration.whatIfDays, "calendar days"),
+              reportNumber(duration.changeDays, "calendar days"),
+              duration.plannedDays === null ? "N/A — no planned duration" : reportMoney(duration.timeAdjustment),
+              reportMoney(whatIfBid.adjustedTotal)];
+          }));
+      }
       if (project.alternates.length) reportTable(adjustmentSection,
         ["Alternate No.", "Description", "Unit", "Quantity", "Bidder", "Unit price ($)", "Amount ($)", "In comparison"],
         project.alternates.flatMap(function (alternate, alternateIndex) {
@@ -1666,7 +1761,7 @@
 
       const scoreSection = reportSection(content, "4. Scores and breakdowns", !bidders.length);
       if (bidders.length) reportTable(scoreSection,
-        ["Bidder", "Schedule (calendar days)", "Safety input (points)", "Experience input (points)",
+        ["Bidder", "Total planned duration (calendar days)", "Safety input (points)", "Experience input (points)",
           "Price points", "Schedule points", "Safety points", "Experience points", "Best value (points)",
           "Best-value status", "Omitted factors", "Completeness (points)", "Risk (points)", "Risk breakdown"],
         bidders.map(function (bid) {
@@ -1692,18 +1787,18 @@
 
       const percentSection = reportSection(content, "5. Item percentage comparison", !result.items.length);
       if (result.items.length) reportTable(percentSection,
-        ["Item No.", "Item", "Unit", "Estimate unit price ($)"].concat(bidders.map(function (bid) {
-          return bid.bidder + " (% from estimate)";
+        ["Item No.", "Item", "Unit", "Median bid unit price ($)"].concat(bidders.map(function (bid) {
+          return bid.bidder + " (% from median bid)";
         })),
         result.items.map(function (item, index) {
-          return [item.number, item.description, item.unit, reportMoney(item.estimateUnitPrice)].concat(
+          return [item.number, item.description, item.unit, reportMoney(item.medianUnitPrice)].concat(
             bidders.map(function (bid) {
               const price = bid.prices[index];
               if (price === null) return "N/A — no unit price";
-              if (item.estimateUnitPrice === null || item.estimateUnitPrice === 0) {
-                return "N/A — estimate is " + (item.estimateUnitPrice === 0 ? "$0.00" : "missing");
+              if (item.medianUnitPrice === null) {
+                return "N/A — needs 3 or more eligible prices and a median above $0.00";
               }
-              return formatPercent((price - item.estimateUnitPrice) / item.estimateUnitPrice * 100);
+              return formatPercent((price - item.medianUnitPrice) / item.medianUnitPrice * 100);
             })
           );
         }));
@@ -1943,17 +2038,12 @@
     const bid = state.project.bids[Number(input.dataset.bidScoreIndex)];
     const field = input.dataset.bidScoreField;
     const value = parseOptionalNumber(input.value);
-    if (!bid || !["scheduleDays", "safetyPoints", "experiencePoints"].includes(field)) return;
+    if (!bid || !["safetyPoints", "experiencePoints"].includes(field)) return;
     if (input.value !== "" && value === null) {
       setAnalysisStatus("Enter a valid number for " + input.getAttribute("aria-label") + ".", "error");
       return;
     }
-    if (field === "scheduleDays" && value !== null &&
-        (value < 0 || value > 3650 || !Number.isInteger(value))) {
-      setAnalysisStatus("Schedule must be a whole number from 0 to 3,650 calendar days.", "error");
-      return;
-    }
-    if (field !== "scheduleDays" && value !== null && (value < 0 || value > 100)) {
+    if (value !== null && (value < 0 || value > 100)) {
       setAnalysisStatus("Safety and experience scores must be from 0 to 100 points.", "error");
       return;
     }
@@ -2286,7 +2376,7 @@
     const fields = {
       bidder: editorField(grid, "Bidder name (1–100 characters)", editorInput("text", bid.bidder, { maxlength: "100", required: "" })),
       bidderDate: editorField(grid, "Bid date (YYYY-MM-DD)", editorInput("text", bid.bidderDate, { placeholder: "YYYY-MM-DD" })),
-      scheduleDays: editorField(grid, "Proposed duration (calendar days)", editorInput("number", bid.scheduleDays, { min: "0", max: "3650", step: "1" })),
+      scheduleDays: editorField(grid, "Total planned duration (calendar days)", editorInput("number", bid.scheduleDays, { min: "0", max: "3650", step: "1" })),
       submittedTotal: editorField(grid, "Submitted total ($)", editorInput("number", bid.submittedTotal, { min: "0", step: "any" }))
     };
     panel.appendChild(grid);
@@ -2802,6 +2892,12 @@
     markProjectChanged();
     renderAnalysis();
   });
+  document.getElementById("reset-what-if-duration").addEventListener("click", function () {
+    delete state.project.settings.whatIfDurations;
+    delete state.project.settings.dailyTimeCost;
+    markProjectChanged();
+    renderAnalysis();
+  });
   document.getElementById("crossover-item").addEventListener("change", function (event) {
     state.selectedCrossoverItem = event.currentTarget.value;
     renderAnalysis();
@@ -2854,6 +2950,10 @@
     const input = event.target;
     if (input.matches("[data-what-if-number]")) {
       saveWhatIfQuantity(input);
+      return;
+    }
+    if (input.matches("[data-duration-key], #daily-time-cost")) {
+      saveDurationWhatIf(input);
       return;
     }
     if (input.matches("[data-alternate-index]")) {

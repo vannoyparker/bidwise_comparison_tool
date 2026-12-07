@@ -40,9 +40,9 @@
     const eligible = result.bids.filter(function (bid) { return bid.eligible; });
     const common = [
       "Record Type", "Project Name", "Bid Due Date", "Exported At", "Currency", "Current Template ID",
-      "Flag Threshold (%)", "Project Budget ($)", "Engineer's Estimate Total ($)",
+      "Flag Threshold (%)", "Project Budget ($)",
       "Price Weight (%)", "Schedule Weight (%)", "Safety Weight (%)", "Experience Weight (%)",
-      "Item No.", "Description", "Unit", "Quantity", "Estimate Unit Price ($)", "Estimate Amount ($)"
+      "Item No.", "Description", "Unit", "Quantity", "Median Bid Unit Price ($)"
     ];
     const groupFields = [
       "Source Template ID/revision", "Import Status", "Outdated Review Status", "Item Match Status",
@@ -50,9 +50,9 @@
       "Adjusted Item Amount ($)", "Item Flags", "Submitted Total ($)",
       "Reconstructed Original-Revision Total ($)", "Current Matched-Items Subtotal ($)",
       "Current-Scope Calculated Total ($)", "Math Error ($)", "Total Leveling Adjustment ($)",
-      "Included Alternates Total ($)", "Adjusted Total ($)", "Difference from Estimate ($)",
-      "Difference from Estimate (%)", "Difference from Budget ($)", "Difference from Budget (%)",
-      "Rank", "Rank Status", "Schedule (calendar days)", "Safety Input (points)",
+      "Included Alternates Total ($)", "Adjusted Total ($)",
+      "Difference from Budget ($)", "Difference from Budget (%)",
+      "Rank", "Rank Status", "Total Planned Duration (calendar days)", "Safety Input (points)",
       "Experience Input (points)", "Price Points", "Schedule Points", "Safety Points",
       "Experience Points", "Best-Value Score (0-100)", "Best-Value Score Status",
       "Omitted Score Factors", "Completeness Score (0-100)", "Risk Score (0-100)",
@@ -70,7 +70,6 @@
       project.currentTemplateId || project.templateId || (currentRevision && currentRevision.templateId) || "",
       result.threshold,
       value(result.budget),
-      value(result.estimateTotal),
       result.weights.price,
       result.weights.schedule,
       result.weights.safety,
@@ -81,8 +80,8 @@
     function commonCells(recordType, item) {
       return [recordType].concat(metadata, item ? [
         item.number, item.description, item.unit, item.quantity,
-        value(item.estimateUnitPrice), value(item.estimateAmount)
-      ] : ["", "", "", "", "", ""]);
+        value(item.medianUnitPrice)
+      ] : ["", "", "", "", ""]);
     }
 
     result.items.forEach(function (item, itemIndex) {
@@ -135,8 +134,6 @@
         value(bid.levelingTotal),
         value(bid.includedAlternatesTotal),
         value(bid.adjustedTotal),
-        value(bid.estimateComparison && bid.estimateComparison.difference),
-        value(bid.estimatePercentageOfTotal),
         value(bid.budgetComparison && bid.budgetComparison.difference),
         value(bid.budgetPercentageOfTotal),
         bid.adjustedRank === null ? "N/A" : bid.adjustedRank,
@@ -186,7 +183,7 @@
   function scoresRows(project, result) {
     const rows = [[
       "Bidder", "Source File Name", "Source Template ID/revision", "Import Status",
-      "Outdated Review Status", "Adjusted Total ($)", "Schedule (days)", "Price Points",
+      "Outdated Review Status", "Adjusted Total ($)", "Total Planned Duration (calendar days)", "Price Points",
       "Schedule Points", "Safety Points", "Experience Points", "Best Value",
       "Best-Value Score Status", "Omitted Score Factors", "Completeness", "Risk",
       "Risk Breakdown", "Edited (Yes/No)", "Awarded (Yes/No)"

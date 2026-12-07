@@ -72,7 +72,7 @@
     {
       tab: "designer", target: ".designer-actions",
       title: "Design the bid sheet",
-      text: "Enter the project, bid items (quantity in US units such as CY, TON or LF), alternates, schedule and checklist questions. Save a template revision, then download the Excel sheet. Contractors fill in only the yellow cells."
+      text: "Enter the project, bid items (quantity in US units such as CY, TON or LF), alternates and checklist questions. Every sheet also asks each contractor for a total planned duration (calendar days). Save a template revision, then download the Excel sheet. Contractors fill in only the yellow cells."
     },
     {
       tab: "entry", target: "#bid-list",
@@ -82,12 +82,12 @@
     {
       tab: "compare", target: "#panel-compare .designer-section",
       title: "Compare totals and flags",
-      text: "See each bid's total ($), rank and difference from the engineer's estimate and budget. Prices more than the flag threshold (%) away from the estimate or median are flagged."
+      text: "See each bid's total ($), rank and difference from the approved budget. Unit prices more than the flag threshold (%) away from the median bid are flagged."
     },
     {
       tab: "adjust", target: "#panel-adjust .designer-section",
       title: "Adjust without changing bids",
-      text: "Try what-if quantities, include alternates and level items ($). Original bid prices and quantities never change."
+      text: "Try what-if quantities and durations (calendar days), include alternates and level items ($). Original bid prices, quantities and durations never change."
     },
     {
       tab: "scores", target: "#panel-scores .designer-section",
@@ -140,18 +140,18 @@
 
   const FIELD_TIPS = Object.freeze([
     ["#project-budget-input", "The owner's approved budget in dollars. Each bid's total is compared to it."],
-    ["#flag-threshold-input", "How far (5–50%) a unit price or total can differ from the estimate or the median of other bids before it is flagged."],
+    ["#flag-threshold-input", "How far (5–50%) a unit price can differ from the median of the other bids before it is flagged."],
     ["#weight-price", "Share of the best-value score from price (%). The four weights must add up to 100%."],
-    ["#weight-schedule", "Share of the best-value score from the proposed duration in calendar days (%)."],
+    ["#weight-schedule", "Share of the best-value score from each bid's total planned duration in calendar days (%). Shorter scores higher."],
     ["#weight-safety", "Share of the best-value score from the safety points you enter for each bidder (%)."],
     ["#weight-experience", "Share of the best-value score from the experience points you enter for each bidder (%)."],
     ["#award-reason", "Explain why this bidder was chosen (1–1,000 characters). It is printed in the report."],
     ["#change-order-markup", "Percent added to the cost of new work for overhead and profit."],
     ["#change-order-bond", "Bond premium as a percent of the change-order subtotal."],
-    ["#schedule-definitions", "One question per line. Contractors answer each in calendar days (0–3,650)."],
     ["#checklist-definitions", "One question per line. Contractors answer Yes or No, for example \"Bid bond included\"."],
     ["#template-id", "Identifies this exact sheet revision. Returned sheets must carry the same ID to be accepted."],
     ["#what-if-rows", "Try other quantities to see whether the low bidder changes. The saved bid-sheet quantities stay the same."],
+    ["#daily-time-cost", "Owner's cost for each extra calendar day (for example inspection or rental). Used only for what-if durations."],
     ["#leveling-table", "Signed dollar adjustments that put bids on an equal basis for comparison only."],
     ["#alternate-controls", "Include an alternate to add its price to each bidder's adjusted total."],
     ["#bidder-score-inputs-heading", "Safety and experience points (0–100) that you assign to each bidder."]

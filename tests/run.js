@@ -8,7 +8,7 @@ const exportsApi = require("../js/exports.js");
 const help = require("../js/help.js");
 const cases = require("./cases.js");
 
-const CASE_COUNT = 32;
+const CASE_COUNT = 35;
 
 async function validateRegistry() {
   const errors = [];

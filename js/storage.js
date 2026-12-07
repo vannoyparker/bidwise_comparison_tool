@@ -22,7 +22,7 @@
       },
       items: [],
       alternates: [],
-      schedules: [],
+      schedules: ["Total planned duration (calendar days)"],
       checklist: [],
       settings: {},
       bids: [],
@@ -45,13 +45,13 @@
         budget: 130000
       },
       items: [
-        { number: "1", description: "Mobilization", unit: "LS", quantity: 1, estimateUnitPrice: 20000 },
-        { number: "2", description: "Excavation", unit: "CY", quantity: 1000, estimateUnitPrice: 12 },
-        { number: "3", description: "Aggregate base", unit: "TON", quantity: 500, estimateUnitPrice: 30 },
-        { number: "4", description: "Asphalt paving", unit: "TON", quantity: 800, estimateUnitPrice: 100 }
+        { number: "1", description: "Mobilization", unit: "LS", quantity: 1 },
+        { number: "2", description: "Excavation", unit: "CY", quantity: 1000 },
+        { number: "3", description: "Aggregate base", unit: "TON", quantity: 500 },
+        { number: "4", description: "Asphalt paving", unit: "TON", quantity: 800 }
       ],
       alternates: [],
-      schedules: [],
+      schedules: ["Total planned duration (calendar days)"],
       checklist: [],
       customMetadata: [],
       settings: {
@@ -65,7 +65,7 @@
           sourceTemplateId: "",
           submittedTotal: 127500,
           prices: [18000, 11, 29, 105],
-          scheduleDays: null,
+          scheduleDays: 120,
           safetyPoints: null,
           experiencePoints: null
         },
@@ -74,7 +74,7 @@
           sourceTemplateId: "",
           submittedTotal: 128100,
           prices: [25000, 14, 31, 92],
-          scheduleDays: null,
+          scheduleDays: 105,
           safetyPoints: null,
           experiencePoints: null
         },
@@ -83,7 +83,7 @@
           sourceTemplateId: "",
           submittedTotal: 134600,
           prices: [22000, 17, 28, 102],
-          scheduleDays: null,
+          scheduleDays: 110,
           safetyPoints: null,
           experiencePoints: null
         }

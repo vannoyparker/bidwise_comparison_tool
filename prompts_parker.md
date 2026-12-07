@@ -227,3 +227,14 @@ Entry format:
 - **Request:** Update AGENTS.md so each prompt is attributed to the correct user and written to that user’s prompt log.
 - **Changes:** Updated AGENTS.md with the mapping from each configured editor name to their individual log, explicit attribution rules, and handling for unknown names or missing logs.
 - **Result:** Worked. `node tests/run.js` passes all 35 executable cases.
+
+## 57 — 2026-12-07
+- **Entered by:** Parker Vannoy
+- **Request:** Remove the engineer's estimate from the Bid Sheet Designer and the whole app. Add a total planned duration to the bid sheets, so the schedule field on the Scores tab goes away. Allow what-ifs for different durations on the Adjust tab. Then run the validation plan.
+- **Changes:** Asked four questions. Answers: contractors fill in the duration; the what-if prices time-related cost; median and budget replace the estimate; update the spec and build now.
+  - **Estimate removed:** no estimate columns in the designer, demo, sample data, Compare, charts, report or CSVs. Old estimate values are ignored and dropped.
+  - **New checks:** item flags and the unbalanced screen now use the median bid. The 10-point risk factor uses the budget. The comparison CSV has Median Bid Unit Price ($).
+  - **Planned duration:** every sheet has one fixed yellow "Total planned duration (calendar days)" row, which feeds the schedule score. The Schedule questions box is gone. The Scores tab shows the duration read-only; it is changed with Edit.
+  - **Adjust tab:** new what-if durations with a daily time-related cost. Time-related cost change ($) = (what-if days − planned days) × $/day, added to the what-if total and ranks and listed in report section 3.
+  - **spec.md:** updated, with cases 1, 7, 9, 15, 18 and 24 revised. Case 15's vector is now DB864029F2A0, recomputed with Python's hashlib. Added cases 33–35 and Step 10. Updated README.
+- **Result:** Worked. `node tests/run.js` and `tests/tests.html` both pass all 35 cases. Deliberately breaking the duration math fails case 35, and disabling the median unbalanced screen fails case 7. A headless browser run of the demo found no errors and no "estimate" text anywhere. Alpha at 130 days × $500/day adds $5,000, making the what-if total $132,500 (rank 2). The report shows the duration what-if.

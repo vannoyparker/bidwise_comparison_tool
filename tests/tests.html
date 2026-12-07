@@ -40,7 +40,7 @@
       var cases = window.BidWiseCases || [];
       var list = document.getElementById("case-list");
       var result = document.getElementById("result");
-      var registryValid = cases.length === 32 && cases.every(function (testCase, index) {
+      var registryValid = cases.length === 35 && cases.every(function (testCase, index) {
         return testCase.id === index + 1 && testCase.title && testCase.requirement && testCase.status === "pending";
       });
       var failures = [];

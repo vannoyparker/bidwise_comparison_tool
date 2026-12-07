@@ -13,10 +13,10 @@
     return {
       project: { budget: 130000 },
       items: [
-        { number: "1", description: "Mobilization", unit: "LS", quantity: 1, estimateUnitPrice: 20000 },
-        { number: "2", description: "Excavation", unit: "CY", quantity: 1000, estimateUnitPrice: 12 },
-        { number: "3", description: "Aggregate base", unit: "TON", quantity: 500, estimateUnitPrice: 30 },
-        { number: "4", description: "Asphalt paving", unit: "TON", quantity: 800, estimateUnitPrice: 100 }
+        { number: "1", description: "Mobilization", unit: "LS", quantity: 1 },
+        { number: "2", description: "Excavation", unit: "CY", quantity: 1000 },
+        { number: "3", description: "Aggregate base", unit: "TON", quantity: 500 },
+        { number: "4", description: "Asphalt paving", unit: "TON", quantity: 800 }
       ],
       checklist: [],
       settings: { flagThreshold: 25 },
@@ -28,9 +28,9 @@
     };
   }
 
-  function oneItemProject(prices, estimate) {
+  function oneItemProject(prices) {
     return {
-      items: [{ number: "1", description: "Work", unit: "LS", quantity: 1, estimateUnitPrice: estimate }],
+      items: [{ number: "1", description: "Work", unit: "LS", quantity: 1 }],
       bids: prices.map(function (price, index) {
         return { bidder: "Bidder " + (index + 1), prices: [price] };
       }),
@@ -46,11 +46,11 @@
         instructions: "Return as CSV, not Excel.\nEmail by due date."
       },
       items: [
-        { number: "1", description: "Mobilization", unit: "LS", quantity: "1", estimateUnitPrice: 20000 },
-        { number: "2", description: "Asphalt, Phase A\nOverlay Café", unit: "TON", quantity: "800", estimateUnitPrice: 100 }
+        { number: "1", description: "Mobilization", unit: "LS", quantity: "1" },
+        { number: "2", description: "Asphalt, Phase A\nOverlay Café", unit: "TON", quantity: "800" }
       ],
-      alternates: [{ number: "1", description: "Signal upgrades", unit: "EA", quantity: "2", estimateUnitPrice: 500 }],
-      schedules: ["Proposed duration (calendar days)"],
+      alternates: [{ number: "1", description: "Signal upgrades", unit: "EA", quantity: "2" }],
+      schedules: ["Total planned duration (calendar days)"],
       checklist: ["Bid bond", "Addenda acknowledged"],
       templateRevisions: []
     };
@@ -65,7 +65,7 @@
       alternates: (alternates || []).map(function (item) {
         return Object.assign({}, item, { quantity: String(item.quantity) });
       }),
-      schedules: ["Proposed duration (calendar days)"],
+      schedules: ["Total planned duration (calendar days)"],
       checklist: ["Bid bond"],
       templateRevisions: [],
       bids: []
@@ -98,18 +98,20 @@
   const checks = {
     1: function (calc) {
       const result = calc.calculateProject(sampleProject());
-      assert(result.estimateTotal === 127000, "Estimate total should be $127,000.");
+      assert(!("estimateTotal" in result) && result.bids.every(function (bid) { return !("estimateComparison" in bid); }),
+        "Results must not contain an engineer's estimate.");
       assert(result.rankings.map(function (bid) { return bid.total; }).join(",") === "127500,128100,134600",
         "Expected sample bids to rank Alpha, Bravo, Charlie.");
       assert(result.rankings.map(function (bid) { return bid.rank; }).join(",") === "1,2,3", "Expected ranks 1, 2, 3.");
-      close(result.bids[0].estimatePercentageOfTotal, 0.3937007874, 0.000001, "Alpha estimate difference percentage");
+      assert(result.bids[0].budgetComparison.difference === -2500, "Alpha should be $2,500 below the $130,000 budget.");
+      close(result.bids[0].budgetPercentageOfTotal, -1.9230769, 0.000001, "Alpha budget difference percentage");
     },
     2: function (calc) {
       const project = sampleProject();
       project.bids[2].submittedTotal = 133600;
       const charlie = calc.calculateProject(project).bids[2];
       assert(charlie.mathError === -1000, "Charlie should have a $1,000 submitted-total math error.");
-      assert(charlie.risk === 30, "The total math error should add 25 points to Charlie's existing 5-point risk.");
+      assert(charlie.risk === 25, "The total math error should give Charlie 25 risk points.");
     },
     3: function (calc) {
       const crossover = calc.calculateCrossovers(sampleProject(), "4").crossovers[0];
@@ -171,9 +173,6 @@
       const sample = sampleProject();
       const project = bidTemplateProject(sample.items);
       project.project.name = "Sample Road Project";
-      project.items.forEach(function (item, index) {
-        item.estimateUnitPrice = sample.items[index].estimateUnitPrice;
-      });
       sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
       const imported = sample.bids.map(function (bid, index) {
         let csv = filledBidCsv(sheet, project, bid.bidder, bid.prices, bid.submittedTotal);
@@ -226,36 +225,34 @@
         bid.checklist = ["Yes", "Yes", "Yes", "Yes"];
       });
       const result = calc.calculateProject(project);
-      const farFlags = result.flags.filter(function (flag) {
-        return flag.type === "Far from the estimate" || flag.type === "Far from the other bids";
-      });
-      assert(farFlags.length === 1 && farFlags[0].bidder === "Charlie" &&
-        farFlags[0].itemNumber === "2" && farFlags[0].type === "Far from the estimate",
-      "Only Charlie's excavation should be flagged.");
-      close(farFlags[0].differencePercent, 41.6666667, 0.00001, "Charlie's excavation percentage");
+      const farFlags = result.flags.filter(function (flag) { return flag.type === "Far from the other bids"; });
+      assert(farFlags.length === 0, "No sample unit price is more than 25% from its item's median bid.");
+      assert(result.items[1].medianUnitPrice === 14, "The excavation median bid should be $14.00/CY.");
+      close((17 - 14) / 14 * 100, 21.4285714, 0.00001, "Charlie's excavation is 21.4% above the median");
       assert(result.unbalanced.length === 0, "No sample bid should be possibly unbalanced.");
-      assert(result.bids.map(function (bid) { return bid.risk; }).join(",") === "0,0,5",
-        "Expected sample risk scores of 0, 0 and 5.");
+      assert(result.bids.map(function (bid) { return bid.risk; }).join(",") === "0,0,0",
+        "Expected sample risk scores of 0, 0 and 0.");
       assert(result.bids.every(function (bid) { return bid.completeness === 100; }),
         "All bid items and checklist answers should give full completeness.");
       close(result.bids[1].score.factors.price, 99.5316159, 0.00001, "Bravo price points");
       close(result.bids[2].score.factors.price, 94.7251114, 0.00001, "Charlie price points");
-      close(result.bids[0].estimatePercentageOfTotal, 0.3937008, 0.00001, "Alpha estimate percentage");
-      close(result.bids[1].estimatePercentageOfTotal, 0.8661417, 0.00001, "Bravo estimate percentage");
-      close(result.bids[2].estimatePercentageOfTotal, 5.984252, 0.00001, "Charlie estimate percentage");
+      close(result.bids[0].budgetPercentageOfTotal, -1.9230769, 0.00001, "Alpha budget percentage");
+      close(result.bids[1].budgetPercentageOfTotal, -1.4615385, 0.00001, "Bravo budget percentage");
+      close(result.bids[2].budgetPercentageOfTotal, 3.5384615, 0.00001, "Charlie budget percentage");
       const unbalanced = calc.calculateProject({
         items: [
-          { number: "1", description: "High", unit: "LS", quantity: 1, estimateUnitPrice: 100 },
-          { number: "2", description: "Low", unit: "LS", quantity: 1, estimateUnitPrice: 100 }
+          { number: "1", description: "High", unit: "LS", quantity: 1 },
+          { number: "2", description: "Low", unit: "LS", quantity: 1 }
         ],
         bids: [
           { bidder: "Unbalanced", prices: [130, 70] },
-          { bidder: "Reference", prices: [100, 100] }
+          { bidder: "Reference A", prices: [100, 100] },
+          { bidder: "Reference B", prices: [100, 100] }
         ]
       });
       assert(unbalanced.unbalanced.length === 1 &&
         unbalanced.unbalanced[0].bidder === "Unbalanced",
-      "A bid high on one item and low on another should be screened as possibly unbalanced.");
+      "A bid more than 25% above the median on one item and more than 25% below it on another should be screened as possibly unbalanced.");
     },
     9: function (calc, sheet) {
       const project = bidTemplateProject([
@@ -301,7 +298,6 @@
       project.project.instructions = "@SUM(2)";
       project.items[0].description = "+unsafe text";
       project.items[1].description = 'Asphalt, Phase "A"\nOverlay Café';
-      project.items[0].estimateUnitPrice = 9876;
       const revision = sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
       const originalName = project.project.name;
       const codeBeforeExport = sheet.templateCheckCode(revision);
@@ -312,9 +308,9 @@
         "Formula-like text must be prefixed with an apostrophe in the exported representation.");
       assert(csv.includes('"Asphalt, Phase ""A""\nOverlay Café"'),
         "CSV fields containing commas, quotes and newlines must be escaped.");
-      assert(!csv.includes("9876") && project.project.name === originalName &&
+      assert(!/estimate/i.test(csv) && project.project.name === originalName &&
         sheet.templateCheckCode(revision) === codeBeforeExport,
-      "Exports must omit estimates and leave original text and Template ID inputs unchanged.");
+      "Exports must contain no estimate and leave original text and Template ID inputs unchanged.");
     },
     10: function (calc, sheet) {
       const project = bidTemplateProject([{ number: "1", description: "Work", unit: "LS", quantity: 1 }]);
@@ -372,8 +368,8 @@
       const project = {
         project: { budget: 0 },
         items: [
-          { number: "1", description: "Zero estimate", unit: "LS", quantity: 1, estimateUnitPrice: 0 },
-          { number: "2", description: "No estimate", unit: "LS", quantity: 1, estimateUnitPrice: null }
+          { number: "1", description: "Zero median", unit: "LS", quantity: 1 },
+          { number: "2", description: "Normal", unit: "LS", quantity: 1 }
         ],
         bids: [
           { bidder: "A", prices: [0, 100] },
@@ -382,11 +378,8 @@
         ]
       };
       const result = calc.calculateProject(project);
-      assert(result.estimateTotal === 0 && result.estimateOmittedItems.join(",") === "2",
-        "Zero estimate must be included and the missing estimate omitted.");
-      assert(result.bids[0].estimateComparison.difference === 100 &&
-        result.bids[0].estimateComparison.percentage === null,
-      "Estimate dollar difference should remain available while percentage is N/A.");
+      assert(result.items[0].medianUnitPrice === null && result.items[1].medianUnitPrice === 110,
+        "A $0.00 median must show N/A; the second item's median is $110.00.");
       assert(result.bids[0].budgetComparison.difference === 100 &&
         result.bids[0].budgetComparison.percentage === null,
       "Budget dollar difference should remain available while percentage is N/A.");
@@ -394,8 +387,8 @@
         "Both zero prices should retain zero-price flags.");
       assert(result.skips.some(function (skip) { return skip.comparison === "median" && skip.reason.includes("zero"); }),
         "Zero median comparison should have a skip reason.");
-      assert(result.skips.some(function (skip) { return skip.itemNumber === "2" && skip.comparison === "estimate"; }),
-        "Missing estimate comparison should have a skip reason.");
+      assert(result.bids.every(function (bid) { return bid.riskBreakdown.budgetDifference === 0; }),
+        "A $0 budget must skip the budget risk factor instead of dividing by zero.");
     },
     19: function (calc) {
       const result = calc.calculateProject({
@@ -484,7 +477,8 @@
       assert(comparison[0].includes("Alpha — Unit Price ($)") &&
         comparison[0].includes("Alpha — Current-Scope Calculated Total ($)"),
       "Comparison CSV must include bidder-prefixed price and total fields.");
-      assert(comparison[1][1] === "'=Unsafe Project" && comparison[1][26] === "-3",
+      assert(comparison[1][1] === "'=Unsafe Project" &&
+        comparison[1][comparison[0].indexOf("Alpha — Leveling Adjustment ($)")] === "-3",
         "Comparison CSV must neutralize formula-like text and preserve signed numeric adjustments.");
       assert(comparison[comparison.length - 1][0] === "TOTAL" &&
         comparison.every(function (row) { return row.length === comparison[0].length; }),
@@ -493,7 +487,7 @@
         "Unreviewed outdated bids must be excluded from comparison exports.");
       assert(flags[0].join(",") === "Bidder,Item No.,Item,Flag Type,Value,Compared To,Difference (%),Message,Note",
         "Flags CSV must include the specified columns.");
-      const missingSchedule = flags.find(function (row) { return row[3] === "Missing schedule"; });
+      const missingSchedule = flags.find(function (row) { return row[3] === "Missing planned duration"; });
       assert(missingSchedule && missingSchedule[4] === "" && missingSchedule[5] === "" &&
         missingSchedule[6] === "",
       "Flags CSV must leave structurally inapplicable numeric values blank.");
@@ -534,7 +528,7 @@
       }).total === 100, "Explicitly reviewed and included outdated bids may be used.");
     },
     22: function (calc) {
-      const current = oneItemProject([100, 100, 100], null);
+      const current = oneItemProject([100, 100, 100]);
       current.bids[0].submittedTotal = 99.01;
       current.bids[1].submittedTotal = 99;
       current.bids[2].submittedTotal = 98.99;
@@ -585,7 +579,7 @@
         "Check the historical submitted total only against its reconstructed total; never rank the matched subtotal.");
     },
     23: function (calc) {
-      const project = oneItemProject([100, 100, 120, 10, null], 100);
+      const project = oneItemProject([100, 100, 120, 10, null]);
       project.bids[3].outdated = true;
       project.bids[4].prices = [null];
       const result = calc.calculateProject(project);
@@ -596,26 +590,25 @@
       assert(result.bids[3].eligible === false && result.bids[3].rank === null,
         "Unreviewed outdated bid must not be eligible or ranked.");
       assert(result.bids[4].rank === null, "Incomplete bid must remain unranked.");
-      const boundary = calc.calculateProject(oneItemProject([100, 100.005, 120], 100));
+      const boundary = calc.calculateProject(oneItemProject([100, 100.005, 120]));
       assert(boundary.bids[0].rank === 1 && boundary.bids[1].rank === 1 && boundary.bids[2].rank === 3,
         "Totals within half a cent should tie and skip the next rank.");
     },
     24: function (calc) {
       [124.99, 125, 125.01].forEach(function (target, index) {
-        const project = oneItemProject([100, 100, target], 100);
+        const project = oneItemProject([100, 100, target]);
         const flags = calc.calculateProject(project).flags.filter(function (flag) {
           return flag.bidder === "Bidder 3";
         });
-        const estimateFlags = flags.filter(function (flag) { return flag.type === "Far from the estimate"; });
         const medianFlags = flags.filter(function (flag) { return flag.type === "Far from the other bids"; });
         const expected = index === 2 ? 1 : 0;
-        assert(estimateFlags.length === expected && medianFlags.length === expected,
-          "Threshold must trigger against both estimate and median only above 25%.");
+        assert(medianFlags.length === expected && !flags.some(function (flag) { return /estimate/i.test(flag.type); }),
+          "Threshold must trigger against the median only above 25%.");
       });
     },
     25: function (calc) {
       const result = calc.calculateProject({
-        items: [{ number: "1", description: "Work", unit: "LS", quantity: 1, estimateUnitPrice: 100 }],
+        items: [{ number: "1", description: "Work", unit: "LS", quantity: 1 }],
         bids: [
           { bidder: "Alpha", prices: [100], scheduleDays: 10, safetyPoints: 90, experiencePoints: 70 },
           { bidder: "Bravo", prices: [120], scheduleDays: 8, safetyPoints: 80, experiencePoints: 80 }
@@ -674,7 +667,7 @@
       };
       project.project.name = "Persistence test";
       project.project.budget = 50000;
-      project.items = [{ number: "1", description: "Mobilization", unit: "LS", quantity: 1, estimateUnitPrice: 12345 }];
+      project.items = [{ number: "1", description: "Mobilization", unit: "LS", quantity: 1 }];
       project.bids = [{
         bidder: "Summit Builders",
         submittedTotal: 12345,
@@ -739,10 +732,10 @@
     },
     15: function (calc, sheet) {
       const project = templateProject();
-      assert(sheet.templateCheckCode(project) === "AF657BB7E28B",
+      assert(sheet.templateCheckCode(project) === "DB864029F2A0",
         "Canonical V2 serialization must match the documented SHA-256 vector.");
       const revision = sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
-      assert(revision.templateId.endsWith("-AF657BB7E28B"),
+      assert(revision.templateId.endsWith("-DB864029F2A0"),
         "Template ID must carry the canonical V2 check code.");
     },
     21: function (calc, sheet) {
@@ -752,10 +745,10 @@
       assert(first === same && project.templateRevisions.length === 1 &&
         first.revisionDate === "20260315",
       "Unchanged template content must retain its original UTC revision date and ID.");
-      project.items[0].estimateUnitPrice = 22000;
+      project.project.budget = 22000;
       assert(sheet.createTemplateRevision(project, "2026-03-15T02:00:00Z") === first &&
         project.templateRevisions.length === 1,
-      "Engineer estimate changes must not create a template revision.");
+      "Project-only changes such as the budget must not create a template revision.");
       project.items[0].description = "Mobilization revised";
       const next = sheet.createTemplateRevision(project, "2026-03-16T00:15:00Z");
       assert(next.revisionDate === "20260316" && next.templateId !== first.templateId &&
@@ -786,7 +779,6 @@
       const sample = sampleProject();
       const project = bidTemplateProject(sample.items);
       project.project.name = "Sample Road Project";
-      project.items.forEach(function (item, index) { item.estimateUnitPrice = sample.items[index].estimateUnitPrice; });
       sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
       sample.bids.forEach(function (bid) {
         const imported = sheet.importBidCsv(project,
@@ -844,7 +836,6 @@
       const sample = sampleProject();
       const project = bidTemplateProject(sample.items);
       project.project.name = "Sample Road Project";
-      project.items.forEach(function (item, index) { item.estimateUnitPrice = sample.items[index].estimateUnitPrice; });
       const revision = sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
       const blank = await xlsx.readWorkbook(sheet.buildBidSheetWorkbook(revision), { sheetName: "Bid Sheet" });
       assert(JSON.stringify(blank.rows) === JSON.stringify(sheet.parseCsv(sheet.buildCsv(revision))),
@@ -978,18 +969,111 @@
       for (let count = 1; count < 9; count += 1) step = tour.next();
       assert(step.number === 9 && step.last && step.tab === "settings" && tour.next() === null && !tour.isOpen(),
         "The walkthrough must end on the Settings step and then close.");
+    },
+    33: function (calc, sheet, storage, exportsApi) {
+      const legacy = sampleProject();
+      legacy.items.forEach(function (item) { item.estimateUnitPrice = 1; });
+      const result = calc.calculateProject(legacy);
+      assert(!result.flags.some(function (flag) { return /estimate/i.test(flag.type + " " + flag.message); }) &&
+        !Object.keys(result).some(function (key) { return /estimate/i.test(key); }),
+      "An old project's leftover estimate prices must be ignored: no estimate flags, totals or comparisons.");
+      const files = exportsApi.createExports(legacy, result, sheet, "2026-03-16T12:00:00.000Z");
+      assert(!/estimate/i.test(files.comparison + files.flags + files.scores),
+        "Comparison, flags and scores CSVs must not mention an estimate.");
+      assert(!/estimate/i.test(JSON.stringify(storage.createEmptyProject()) + JSON.stringify(storage.createDemoProject())),
+        "New and demo projects must not contain estimate fields.");
+      const median = calc.calculateProject({
+        items: [{ number: "1", description: "Work", unit: "CY", quantity: 10 }],
+        bids: [{ bidder: "A", prices: [10] }, { bidder: "B", prices: [10] }, { bidder: "C", prices: [12.6] }]
+      });
+      const flag = median.flags.find(function (entry) { return entry.type === "Far from the other bids"; });
+      assert(flag && flag.bidder === "C" && flag.comparedTo === 10 && /26\.0% above the median bid of \$10\.00\/CY/.test(flag.message),
+        "A $12.60/CY price is flagged as 26.0% above the $10.00/CY median bid.");
+      const overBudget = sampleProject();
+      overBudget.project.budget = 110000;
+      const risks = calc.calculateProject(overBudget).bids.map(function (bid) { return bid.riskBreakdown.budgetDifference; });
+      assert(risks.join(",") === "10,10,10",
+        "Totals more than 10% from a $110,000 budget ($127,500 is 15.9% above) add 10 risk points.");
+      assert(calc.calculateProject(sampleProject()).bids.every(function (bid) { return bid.riskBreakdown.budgetDifference === 0; }),
+        "Totals within 10% of the $130,000 budget add no budget risk points.");
+    },
+    34: function (calc, sheet, storage) {
+      assert(sheet.PLANNED_DURATION_LABEL === "Total planned duration (calendar days)",
+        "The bid sheet duration row is named Total planned duration (calendar days).");
+      assert(JSON.stringify(storage.createEmptyProject().schedules) === JSON.stringify([sheet.PLANNED_DURATION_LABEL]) &&
+        JSON.stringify(storage.createDemoProject().schedules) === JSON.stringify([sheet.PLANNED_DURATION_LABEL]),
+      "New and demo projects ask for exactly one total planned duration.");
+      const project = bidTemplateProject([{ number: "1", description: "Work", unit: "LS", quantity: 1 }]);
+      project.schedules = [sheet.PLANNED_DURATION_LABEL];
+      const revision = sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
+      const rows = sheet.parseCsv(sheet.buildCsv(revision));
+      const durationRows = rows.filter(function (row) { return row[0] === "SCHEDULE"; });
+      assert(durationRows.length === 1 && durationRows[0][1] === sheet.PLANNED_DURATION_LABEL &&
+        sheet.inputCellKind("SCHEDULE", 7) === "required",
+      "The sheet has one yellow Total planned duration response cell.");
+      function importWith(days, bidder) {
+        const filled = sheet.parseCsv(filledBidCsv(sheet, project, bidder, [100], 100));
+        filled.find(function (row) { return row[0] === "SCHEDULE"; })[7] = days;
+        return sheet.importBidCsv(project, sheet.serializeCsvRows(filled, false), bidder + ".csv");
+      }
+      const fast = importWith("100", "Fast");
+      const slow = importWith("125", "Slow");
+      assert(fast.status === "Accepted" && fast.bid.scheduleDays === 100 && slow.bid.scheduleDays === 125,
+        "Imported planned durations of 100 and 125 calendar days are stored on the bids.");
+      const bad = importWith("12.5", "Bad");
+      assert(bad.bid.scheduleDays === null && bad.problems.some(function (entry) { return entry.field === "Total planned duration"; }),
+        "A fractional planned duration is flagged and treated as missing.");
+      const scored = calc.calculateProject(Object.assign({}, project, { bids: [fast.bid, slow.bid] }));
+      assert(scored.bids[0].plannedDurationDays === 100 && scored.bids[0].score.factors.schedule === 100 &&
+        scored.bids[1].score.factors.schedule === 80,
+      "The schedule score comes from the bid sheet: 100 days scores 100 points and 125 days scores 80 points.");
+      const index = project.bids.push(fast.bid) - 1;
+      sheet.updateBid(project, index, { scheduleDays: "90" }, "Bidder confirmed 90 days.", new Date("2026-03-16T12:00:00Z"));
+      assert(project.bids[index].scheduleDays === 90 &&
+        project.bids[index].editHistory[0].field === "Total planned duration (calendar days)",
+      "Changing a planned duration is an edit with a reason and history, not a Scores-tab input.");
+    },
+    35: function (calc) {
+      const project = sampleProject();
+      [120, 100, 110].forEach(function (days, index) { project.bids[index].scheduleDays = days; });
+      const before = JSON.stringify(project);
+      const base = calc.calculateWhatIf(project, {}, { dailyCost: 500, days: {} });
+      assert(base.bids.every(function (bid) { return bid.duration.timeAdjustment === 0; }) &&
+        base.adjustedRankings.map(function (bid) { return bid.total; }).join(",") === "127500,128100,134600",
+      "With every what-if duration equal to the planned duration, totals and ranks are unchanged.");
+      const scenario = calc.calculateWhatIf(project, {}, { dailyCost: 500, days: { "0": 130 } });
+      const alpha = scenario.bids[0];
+      assert(alpha.duration.changeDays === 10 && alpha.duration.timeAdjustment === 5000 && alpha.adjustedTotal === 132500,
+        "Alpha at 130 days (+10 calendar days × $500/day) adds $5,000 for a what-if total of $132,500.");
+      assert(scenario.adjustedRankings.map(function (bid) { return bid.bidder + ":" + bid.rank; }).join(",") === "Bravo:1,Alpha:2,Charlie:3",
+        "The what-if ranks become Bravo, Alpha, Charlie.");
+      const shorter = calc.calculateWhatIf(project, {}, { dailyCost: 500, days: { "2": 100 } });
+      assert(shorter.bids[2].duration.timeAdjustment === -5000 && shorter.bids[2].adjustedTotal === 129600,
+        "Charlie at 100 days (−10 calendar days) subtracts $5,000 for $129,600.");
+      assert(JSON.stringify(project) === before && calc.calculateProject(project).bids[0].adjustedTotal === 127500,
+        "What-if durations never change the saved bids or base totals.");
+      [{ dailyCost: -1, days: {} }, { dailyCost: 500, days: { "0": 10.5 } }, { dailyCost: 500, days: { "0": -1 } },
+        { dailyCost: 500, days: { "0": 3651 } }].forEach(function (input) {
+        let rejected = false;
+        try { calc.calculateWhatIf(project, {}, input); } catch (error) { rejected = true; }
+        assert(rejected, "Negative daily costs and durations that are not whole numbers from 0 to 3,650 days are rejected.");
+      });
+      project.bids[1].scheduleDays = null;
+      const missing = calc.calculateWhatIf(project, {}, { dailyCost: 500, days: { "1": 200 } }).bids[1];
+      assert(missing.duration.timeAdjustment === 0 && missing.adjustedTotal === 128100 && /No total planned duration/.test(missing.duration.reason),
+        "A bid with no planned duration gets no time-related change and says why.");
     }
 
   };
 
   const cases = [
-    [1, "Core ranking", "Sample bid totals, estimate comparison and rank order."],
+    [1, "Core ranking", "Sample bid totals, budget comparison and rank order."],
     [2, "Total math error", "Flag a submitted total that differs from its calculated total."],
     [3, "What-if crossover", "Find the asphalt quantity at which the low bidder changes."],
     [4, "Change order cost", "Calculate quantity changes, new work, time, bond and revised contract."],
     [5, "Bid sheet round trip", "Export a request sheet, fill it with sample prices and import it."],
     [6, "Invalid bid sheet", "Reject changed immutable fields or layout and flag invalid prices."],
-    [7, "Flags and scores", "Check estimate and median flags, unbalanced screen, scores and risk."],
+    [7, "Flags and scores", "Check median flags, the median-based unbalanced screen, scores and risk."],
     [8, "Quantity precision", "Enforce unit-specific quantity precision and positive base quantities."],
     [9, "Template revisions", "Verify template IDs, immutable fields and outdated revision handling."],
     [10, "Repeated import", "Require a replace-or-keep-both choice for duplicate imports."],
@@ -1014,7 +1098,10 @@
     [29, "Edit an imported bid", "Edits need a reason, keep the original values, record history and update totals and exports."],
     [30, "Excel bid sheet round trip", "A filled-in .xlsx bid sheet is accepted and matches the CSV import and case 1 totals."],
     [31, "Excel input cells and rejection", "Only highlighted cells are unlocked; changed layout and non-workbook files are rejected."],
-    [32, "Settings persistence", "Theme, tips and walkthrough settings persist separately from projects and the tour starts at step 1."]
+    [32, "Settings persistence", "Theme, tips and walkthrough settings persist separately from projects and the tour starts at step 1."],
+    [33, "No engineer's estimate", "No estimate fields, flags, totals or export columns; flags use the median bid and the risk factor uses the budget."],
+    [34, "Total planned duration", "Every bid sheet asks for one planned duration that feeds the schedule score; the Scores tab no longer takes it."],
+    [35, "Duration what-if", "What-if durations change totals by (what-if days − planned days) × daily cost and re-rank without changing bids."]
   ].map(function (item) {
     return {
       id: item[0],
