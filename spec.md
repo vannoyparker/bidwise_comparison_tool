@@ -31,20 +31,20 @@ A decision aid, not a decision-maker. It does not pick the winner, decide whethe
 The tabs follow these steps from left to right. The user can go back to any earlier step, and later steps update to match.
 
 1. **Design the sheet** *(Bid Sheet Designer)*
-   - User: names the project, then adds items with descriptions, units and quantities, plus the engineer's estimate unit price for each. Chooses contractor-facing extra fields (schedule days and checklist items), writes instructions and sets a bid due date. Owner-defined custom metadata stays project-only.
+   - User: names the project, then adds base items and optional alternates with descriptions, units and quantities, plus the engineer's estimate unit price for each. Chooses contractor-facing extra fields (schedule days and checklist items), writes instructions and sets a bid due date. Owner-defined custom metadata stays project-only.
    - App: shows a live preview of the sheet contractors will get. The estimate is never shown on it. Project-only custom metadata is not included in the CSV or its Template ID check code.
-   - Done when: every item has a description, unit and quantity greater than 0.
+   - Done when: every base item and designed alternate has a description, unit and quantity greater than 0.
 
 2. **Send the sheet** *(Bid Sheet Designer)*
    - User: downloads the request for bids sheet as a CSV, or prints it, and sends it to contractors by email, outside the app.
    - App: stamps the sheet with its template ID and saves the design and its UTC creation date in the project snapshot. Re-downloading the same revision retains its date and ID.
-   - If an addendum changes any immutable field in the contractor-facing sheet, including project name, bid due date, instructions, item number, description, unit, quantity or schedule/checklist definitions, the user edits the design and sends a new sheet. The new design gets a new template ID and a saved revision snapshot. Changes to project-only custom metadata do not change the contractor sheet or Template ID.
+   - If an addendum changes any immutable field in the contractor-facing sheet, including project name, bid due date, instructions, item or alternate number, description, unit, quantity or schedule/checklist definitions, the user edits the design and sends a new sheet. The new design gets a new template ID and a saved revision snapshot. Changes to project-only custom metadata or engineer's estimates do not change the contractor sheet or Template ID.
    - Sheets returned on an older revision may be imported after validation against that revision's snapshot. They are flagged as outdated, and the user must review the differences and explicitly confirm before they are included in current comparisons.
 
 3. **Bring bids in** *(Bid Entry)*
    - User: saves each CSV that contractors email back, then imports it, or types a bid in by hand.
    - App: checks imported sheets against the template ID, layout and saved revision snapshot, and lists each one as accepted, flagged or rejected, with what to fix. A known older revision is flagged and excluded from current comparisons until the user reviews its differences and explicitly confirms inclusion. A changed immutable field is rejected with the exact differences.
-   - For an older revision, items match automatically only when the item number, description, unit and quantity are unchanged. Changed, deleted or unmatched items are shown for manual review. Their old prices are retained as historical data but never mapped into current comparisons; a current item without an unchanged match has a missing price until the user enters a current-revision price.
+   - For an older revision, base items and alternates match automatically only when their number, description, unit and quantity are unchanged. Changed, deleted or unmatched rows are shown for manual review. Their old prices are retained as historical data but never mapped into current comparisons; a current item or alternate without an unchanged match has a missing price until the user enters a current-revision price.
    - The app detects identical file contents for the same bidder and project and asks whether to replace the existing bid or keep both. Typed bids skip CSV layout checks but still go through price and quantity checks.
    - Done when: at least two bids are eligible for comparison. Outdated bids do not count until reviewed and explicitly included. Rejected sheets can be fixed and imported again.
 
@@ -173,6 +173,7 @@ tests/run.js          runs the cases in Node: node tests/run.js
 - Unit: dropdown using the US-customary unit list in `Rules and Assumptions`; no default. LS, EA and DAY quantities are whole numbers; LF, SF, SY, CY, TON, GAL, LB, HR and MO quantities allow up to two decimal places.
 - Quantity: number box, greater than 0, blank until entered. Reject zero and negative bid-item quantities. Allow only the precision defined for the selected unit.
 - Engineer's estimate unit price: nonnegative amount in USD, number box, blank until entered, with no product-defined upper limit. Reject negative prices.
+- Alternates: optional contractor-facing rows, each with an app-assigned stable number and a description, unit, quantity and engineer's estimate unit price using the corresponding bid-item fields above. Existing alternate numbers are preserved when rows are reordered or deleted. Alternate number, description, unit and quantity appear on the request sheet; the estimate does not.
 - Extra fields: owner-defined, project-only metadata, with a 1-100 character label and a type selected from text, number, Yes/No, or date. Default type is text; values start blank. Use a matching text field, number box, dropdown, or date picker. Numeric custom fields may have a per-field minimum and maximum; otherwise, use supported numeric precision. These fields are saved in the project file but do not appear in contractor CSVs or affect Template IDs. Contractor-facing extra fields are the schedule and checklist fields defined in the bid-sheet design.
 - Approved project budget: separate from the engineer's estimate; nonnegative total in USD, number box, blank until entered, with no product-defined upper limit.
 
@@ -181,7 +182,7 @@ tests/run.js          runs the cases in Node: node tests/run.js
 - Each bidder's unit prices and submitted total: nonnegative amounts in USD, number boxes, blank until entered; no product-defined upper limit. Reject negative values entered by hand. For imported CSVs, flag negative prices, treat them as missing until corrected, and allow and flag a $0 bid price as specified in `Rules and Assumptions`.
 - CSV file import: choose a returned CSV with a file picker; no file is selected by default. Typed entry is also available.
 - Leveling adjustment: signed amount by bidder and bid item, number box, default $0, with no product-defined upper limit.
-- Alternates: description, unit, quantity, estimate and bidder prices use the bid-item fields above. Choose whether to include each alternate with an Include/Exclude dropdown, default Exclude.
+- Alternate inclusion: choose Include/Exclude for each designed alternate, default Exclude. Contractor prices come from the matching `ALTERNATE` row on the returned sheet and use the bid-item price rules above.
 - Quantity changes: signed change to an item's quantity, number box, default 0, with unit-appropriate decimals. The resulting quantity must not be negative. Items reduced to zero remain in the project for historical reference.
 - Checklist: signature, bid bond, addenda and qualifications each have a Yes/No dropdown and an optional comments text field. Leave each answer blank until entered.
 - Schedule: proposed duration in calendar days, integer number box from 0 to 3,650, blank until entered.
@@ -204,10 +205,10 @@ In the formulas below, *T* is the flag threshold (default 25%, adjustable from 5
 ### Before bidding
 
 #### Bid sheet template
-- Builds the request for bids sheet in the fixed-width `Record Type` layout in File Formats. Immutable project and item fields are locked by import validation, not by CSV cell protection. Unit Price, Total Bid, schedule and checklist responses are contractor-entry fields. Amount is optional; the app calculates it and checks a contractor-entered Amount when present.
+- Builds the request for bids sheet in the fixed-width `Record Type` layout in File Formats. Immutable project, item and alternate fields are locked by import validation, not by CSV cell protection. Unit Price, Total Bid, schedule and checklist responses are contractor-entry fields. Amount is optional; the app calculates it and checks a contractor-entered Amount when present.
 - **Template ID:** `RFB-<SHORT NAME>-<YYYYMMDD>-<12-CHARACTER CHECK CODE>`. The check code is the first 12 uppercase hexadecimal characters of SHA-256 over the deterministic serialization defined in File Formats. Project-only custom metadata is excluded. Identical exact field values always produce the same check code. Because a 12-character prefix can theoretically collide, the code is only a consistency check; validating immutable fields against the saved snapshot is authoritative.
 - **Revision date:** `YYYYMMDD` is the UTC calendar date when that template revision is first created. Save it in the revision snapshot. Re-downloading that revision retains its original date and Template ID. A change to immutable template content creates a new revision whose date is its UTC creation date; two revisions created on the same UTC day may share the date component. The bid due date is separate and remains part of the check-code inputs.
-- **Revisions:** any change to an immutable contractor-facing project or item field creates a new Template ID and full saved snapshot. Changes to project-only custom metadata do not create a template revision. Keep historical snapshots so returned sheets can be checked against the revision they used.
+- **Revisions:** any change to an immutable contractor-facing project, item or alternate field creates a new Template ID and full saved snapshot. Changes to project-only custom metadata or engineer's estimates do not create a template revision. Keep historical snapshots so returned sheets can be checked against the revision they used.
 
 ### After bidding
 
@@ -217,9 +218,9 @@ Each imported CSV goes through these checks in order:
 2. **Template ID:**
    - Missing or unknown ID: **rejected**.
    - An ID from a known earlier revision: validate against that revision's snapshot, then **flag** it as outdated and show its differences from the current revision. Do not include it in current comparisons until the user reviews the differences and explicitly confirms inclusion.
-3. **Layout:** the eight columns, record types, rows, item order and extra-field rows must match the saved revision. A missing, extra or duplicate column or row is **rejected**.
-4. **Immutable cells:** Template ID, contractor-facing project information, item number, description, unit, quantity and schedule/checklist definitions must match the saved snapshot exactly. Do not ignore spaces or case. Reject any difference and show expected and received values with the file, row, column and field location. Project-only custom metadata is not part of the CSV or comparison. For formula-safe exported text, accept only the expected safe representation or the unchanged canonical value.
-5. **Older-revision item matching:** after the old sheet passes validation against its own snapshot, compare each historical item to the current design by exact item number. Treat it as a match only when description, unit and quantity also exactly match. A same-number item with changed immutable fields, a deleted historical item, or a current item without a historical match is flagged for manual review. Never map an old price to a different or changed current item. After explicit review and inclusion of the outdated bid, only unchanged matched prices enter current comparisons; unmatched current items remain missing and make the bid incomplete under the usual rules. Changed or deleted historical rows remain historical-only; their preserved prices may be used to reconstruct the original-revision total, never current comparisons.
+3. **Layout:** the eight columns, record types, rows, base-item and alternate order, and extra-field rows must match the saved revision. A missing, extra or duplicate column or row is **rejected**.
+4. **Immutable cells:** Template ID, contractor-facing project information, item and alternate numbers, descriptions, units, quantities and schedule/checklist definitions must match the saved snapshot exactly. Do not ignore spaces or case. Reject any difference and show expected and received values with the file, row, column and field location. Project-only custom metadata is not part of the CSV or comparison. For formula-safe exported text, accept only the expected safe representation or the unchanged canonical value.
+5. **Older-revision item matching:** after the old sheet passes validation against its own snapshot, compare each historical item and alternate to the current design by its exact number. Treat it as a match only when description, unit and quantity also exactly match. A same-number row with changed immutable fields, a deleted historical row, or a current row without a historical match is flagged for manual review. Never map an old price to a different or changed current item or alternate. After explicit review and inclusion of the outdated bid, only unchanged matched prices enter current comparisons; unmatched current rows remain missing and make the bid incomplete under the usual rules. Changed or deleted historical rows remain historical-only; their preserved prices may be used to reconstruct the original-revision total, never current comparisons.
 6. **Contractor cells:**
    - Prices may include `$`, grouping commas and spaces; the decimal separator is a period.
    - Blank Unit Price: missing; keep the bid incomplete and do not treat it as zero.
@@ -361,7 +362,7 @@ Every displayed number carries an appropriate unit or label: dollars, percentage
 #### Import results *(Bid Entry)*
 - Summary line, for example "3 accepted, 1 flagged, 1 rejected."
 - Table: File | Bidder | Source Template ID/revision | Result (Accepted, Flagged or Rejected) | Outdated review status | Item match status | Problems (row, column, what's wrong, how to fix it).
-- Outdated bids show project and item differences from the current revision, including changed, deleted and unmatched items, and remain excluded from comparisons until the user reviews and explicitly confirms inclusion. After inclusion, show the original submitted total and current matched-items subtotal as separate amounts with a note that they represent different scopes. Identical file contents for the same bidder and project trigger a replace-or-keep-both confirmation.
+- Outdated bids show project, base-item and alternate differences from the current revision, including changed, deleted and unmatched rows, and remain excluded from comparisons until the user reviews and explicitly confirms inclusion. After inclusion, show the original submitted total and current matched-items subtotal as separate amounts with a note that they represent different scopes. Identical file contents for the same bidder and project trigger a replace-or-keep-both confirmation.
 
 #### Bid comparison table *(Compare)*
 - **One row per current item:** Item No., Description, Unit, Quantity, estimate unit price and amount, then each eligible bidder's Item Match Status, Unit Price, submitted Amount when supplied, calculated Amount and item flags. For an included outdated bid, only unchanged matched item prices appear; changed or unmatched historical prices remain excluded and current items without a match are missing prices.
@@ -455,13 +456,14 @@ Every row has the same eight columns. Use these record types:
 - `PROJECT`: `Key` is Project name, Bid due date or Instructions; `Response` contains the value.
 - `BIDDER`: `Key` is Bidder name or Bid date; the contractor fills in `Response`.
 - `ITEM`: `Key` is Item No.; Description, Unit and Quantity contain the item information. Unit Price and Amount are the contractor-entry columns.
+- `ALTERNATE`: `Key` is Alternate No.; Description, Unit and Quantity contain the alternate information. Unit Price and Amount are the contractor-entry columns.
 - `TOTAL`: `Key` is `Total Bid ($)`; the contractor enters the submitted total in `Response`.
 - `SCHEDULE`: `Key` is `Proposed duration (calendar days)`; the contractor enters the duration in `Response`.
 - `CHECKLIST`: `Key` contains the checklist item; the contractor enters `Yes` or `No` in `Response`.
 
-The sheet includes the project and bidder rows, one `ITEM` row per bid item, and the total, schedule and checklist rows. Instructions tell contractors which cells to fill, to keep the returned file as CSV, and to email it by the due date. The Template ID, project information, item number/description/unit/quantity and checklist labels are immutable. Bidder name/date, price fields, total, schedule and checklist responses are contractor-entry fields.
+The sheet includes the project and bidder rows, one `ITEM` row per base bid item, one `ALTERNATE` row per alternate after all `ITEM` rows, and the total, schedule and checklist rows. Instructions tell contractors which cells to fill, to keep the returned file as CSV, and to email it by the due date. The Template ID, project information, item and alternate number/description/unit/quantity and checklist labels are immutable. Bidder name/date, price fields, total, schedule and checklist responses are contractor-entry fields.
 
-Unit Price is required for a complete item price. The app calculates Amount; a contractor-entered Amount is optional and is checked when present. A missing Total Bid is flagged.
+Unit Price is required for a complete base-item or alternate price. The app calculates Amount; a contractor-entered Amount is optional and is checked when present. A missing Total Bid is flagged.
 
 Bid item quantities must be greater than zero. Use this quantity precision:
 
@@ -481,11 +483,14 @@ Use ISO dates (`YYYY-MM-DD`). Template IDs use this format:
 The check code is the first 12 uppercase hexadecimal characters of SHA-256 over this exact canonical byte sequence. `ASCII(...)` means the literal ASCII bytes shown; `||` means byte concatenation; `LF` is one `0A` byte:
 
 ```text
-ASCII("BIDWISE-RFB-TEMPLATE-ID-V1\nPROJECT\n")
+ASCII("BIDWISE-RFB-TEMPLATE-ID-V2\nPROJECT\n")
 || value(Project Name) || value(Bid Due Date) || value(Instructions)
 || ASCII("ITEMS\n" + decimal(item count) + "\n")
 || for each item in saved sheet order:
      value(Item No.) || value(Description) || value(Unit) || value(Quantity)
+|| ASCII("ALTERNATES\n" + decimal(alternate count) + "\n")
+|| for each alternate in saved sheet order:
+     value(Alternate No.) || value(Description) || value(Unit) || value(Quantity)
 || ASCII("SCHEDULES\n" + decimal(schedule count) + "\n")
 || for each SCHEDULE row in saved sheet order: value(Key)
 || ASCII("CHECKLISTS\n" + decimal(checklist count) + "\n")
@@ -493,19 +498,19 @@ ASCII("BIDWISE-RFB-TEMPLATE-ID-V1\nPROJECT\n")
 || ASCII("END\n")
 ```
 
-For a string `s`, `value(s)` is `ASCII(decimal(byteLength(UTF8(s))) + ":") || UTF8(s) || LF`. Lengths and row counts use ASCII base-10 digits with no leading zeroes, except that zero is written `0`. Empty values are encoded as `ASCII("0:") || LF`. The project section has exactly three values in the order shown. Item, schedule and checklist rows retain their order from the saved template snapshot. The section markers identify schedule and checklist record types; their exact `Key` values are serialized. Any change to a record's definition or response semantics requires a new version tag. No byte-order mark is included.
+For a string `s`, `value(s)` is `ASCII(decimal(byteLength(UTF8(s))) + ":") || UTF8(s) || LF`. Lengths and row counts use ASCII base-10 digits with no leading zeroes, except that zero is written `0`. Empty values are encoded as `ASCII("0:") || LF`. The project section has exactly three values in the order shown. Item, alternate, schedule and checklist rows retain their order from the saved template snapshot. The section markers identify schedule and checklist record types; their exact `Key` values are serialized. Alternate rows serialize the exact `Key`, Description, Unit and Quantity values shown in immutable cells. Any change to a record's definition or response semantics requires a new version tag. No byte-order mark is included.
 
-Use the exact original values saved in the template snapshot and written in immutable cells. Do not trim, change capitalization, normalize Unicode, alter whitespace or line endings, CSV-escape, or add the spreadsheet-safety apostrophe before encoding. The due date is its exact ISO `YYYY-MM-DD` value; quantities use their exact saved/displayed value. Project-only custom metadata, engineer's estimates, bidder data, contractor-entered values and the Template ID itself are excluded. Any change to this serialization format requires a new version tag. The code is a consistency check, **not a security feature**; the app must validate immutable values against the saved template snapshot.
+Use the exact original values saved in the template snapshot and written in immutable cells. Do not trim, change capitalization, normalize Unicode, alter whitespace or line endings, CSV-escape, or add the spreadsheet-safety apostrophe before encoding. The due date is its exact ISO `YYYY-MM-DD` value; item and alternate quantities use their exact saved/displayed value. Project-only custom metadata, engineer's estimates (including alternate estimates), bidder data, contractor-entered values and the Template ID itself are excluded. Any change to this serialization format requires a new version tag. The code is a consistency check, **not a security feature**; the app must validate immutable values against the saved template snapshot.
 
 ### CSV Import Rules
 - Export CSVs as UTF-8 with a byte-order mark, comma delimiter, CRLF line endings and RFC 4180-style quoting. Quote fields when needed and double embedded quotes.
 - Accept UTF-8 with or without a byte-order mark, CRLF or LF line endings, and valid quoted fields. Ignore entirely blank trailing lines. Reject unsupported encodings, malformed quoting, duplicate or missing headers, unexpected columns or rows, and layouts that do not match a known template.
 - Accept prices with an optional `$`, grouping commas and spaces; use a period as the decimal separator. A blank price is missing, never zero. A zero price is allowed and flagged under Rules and Assumptions.
 - Flag invalid price text and negative prices, treat those cells as missing until corrected, and require correction before they count as valid prices. Do not silently coerce invalid values.
-- Require quantities greater than zero. Reject a zero or negative bid-item quantity.
+- Require quantities greater than zero. Reject a zero or negative base-item or alternate quantity.
 - Validate current-revision sheets against their saved snapshots. Reject any changed immutable field and show the exact differences, including expected and received values and the file, row, column and field location.
-- A known older revision may be imported after validation against its historical snapshot. Clearly mark it outdated, show project and item differences from the current revision, and exclude it from current comparisons until the user reviews those differences and explicitly confirms inclusion. A mismatch against the historical snapshot is rejected.
-- Match old and current items only by exact item number when description, unit and quantity are also unchanged. Flag same-number items with changed fields, deleted old items and unmatched current items for manual review. Never map a changed or unmatched old price into a current item. After explicit inclusion, only unchanged matched prices enter current comparisons; a current item without a match is missing until a current-revision price is entered. Keep unmatched historical rows out of current totals and comparisons.
+- A known older revision may be imported after validation against its historical snapshot. Clearly mark it outdated, show project, base-item and alternate differences from the current revision, and exclude it from current comparisons until the user reviews those differences and explicitly confirms inclusion. A mismatch against the historical snapshot is rejected.
+- Match old and current base items and alternates only by exact number when description, unit and quantity are also unchanged. Flag rows with changed fields, deleted old rows and unmatched current rows for manual review. Never map a changed or unmatched old price into a current item or alternate. After explicit inclusion, only unchanged matched prices enter current comparisons; a current item or alternate without a match is missing until a current-revision price is entered. Keep unmatched historical rows out of current totals and comparisons.
 - Detect identical file contents associated with the same bidder and project. Warn the user and require confirmation to replace the existing bid or keep both. For other duplicate bidder/project combinations, use the same explicit replace-or-keep-both choice.
 - Blank unit prices are allowed and leave the bid incomplete, not zero. Incomplete bids remain unranked according to Processing. A missing Total Bid is flagged.
 - Compare a supplied Amount and Total Bid with app-calculated amounts and totals as specified in Processing.
@@ -516,7 +521,7 @@ For exported CSVs, neutralize text that could be interpreted as a spreadsheet fo
 ### Project File (.json)
 The project file preserves:
 - `appVersion`, `schemaVersion` and calculation-rules version.
-- Project metadata, currency, budget, instructions, item data and complete current and historical sheet-design snapshots.
+- Project metadata, currency, budget, instructions, base-item and alternate data, and complete current and historical sheet-design snapshots.
 - Template IDs, layouts, immutable fields, extra-field definitions and UTC creation dates for every revision.
 - Bid values, bidder and schedule/checklist information, import status, source template revision and source metadata, plus outdated-review/inclusion decisions and per-item matching outcomes. Store a SHA-256 content fingerprint for repeated-import detection.
 - Leveling adjustments, alternates, scoring weights, flag threshold, award and award date, reason for award, flag notes and change orders.
@@ -579,7 +584,7 @@ Print the report through the browser. Include:
 ## Look and Feel
 - **Overall appearance:** Clean, professional single-page web app with readable text, consistent spacing, sufficient contrast and a responsive layout. It adapts across the supported laptop, desktop and tablet sizes in Platform and Data; smaller screens remain usable, with wide tables scrollable.
 - **Navigation:** Seven tabs in this order: Bid Sheet Designer, Bid Entry, Compare, Adjust, Scores, Change Orders and Report. Bid Sheet Designer opens first. Clearly indicate the active tab. Switching tabs preserves all entered information.
-- **Bid Sheet Designer:** Show a live preview that updates when the user changes bid items, units, quantities or template fields, including project name, bid due date, instructions, schedule and checklist definitions.
+- **Bid Sheet Designer:** Show a live preview that updates when the user changes base items, alternates, units, quantities or template fields, including project name, bid due date, instructions, schedule and checklist definitions.
 - **Glossary:** A small button in the header opens a side panel without leaving the current tab or losing information. Include these terms: bid item, lump sum (LS), unit price, amount (extended price), engineer's estimate, low bidder, leveling, alternate, unbalanced bid, bid bond, addenda, change order and markup.
 - **Tables and low-bid highlighting:** Use readable tables, clear headings, labeled units and dollar amounts, and consistent monetary formatting following Rules and Assumptions. Highlight the lowest eligible, complete, comparable current-revision bid. Highlight tied low bids equally. Never highlight outdated or incomplete bids as low bidders.
 - **Warnings:** Use both color and descriptive text; never communicate a warning through color alone.
@@ -635,11 +640,11 @@ Also check that blank prices are flagged, negative typed-in prices are rejected,
 
 5. **Bid sheet round trip:** design a sheet, fill it in with the sample prices, and import it. The results should match case 1. **Status: Not independently verified.**
 6. **Bad sheet:** a changed immutable quantity or a missing column is rejected with the exact difference or layout error. Text in a price cell is flagged, treated as missing and requires correction. **Status: Not independently verified.**
-9. **Template integrity and revisions:** verify the 12-character SHA-256 check code; reject changed immutable project or item fields with exact expected and received values; import a valid older revision as outdated, show its differences, and exclude it until explicit review and confirmation. Verify that changing project-only custom metadata does not change the contractor CSV or Template ID. **Status: Not independently verified.**
+9. **Template integrity and revisions:** verify the 12-character SHA-256 check code; reject changed immutable project, item or alternate fields with exact expected and received values; import a valid older revision as outdated, show its differences, and exclude it until explicit review and confirmation. Verify that changing project-only custom metadata or engineer's estimates does not change the contractor CSV or Template ID. **Status: Not independently verified.**
 10. **Repeated import:** importing identical file contents for the same bidder and project warns and requires confirmation to replace the existing bid or keep both. **Status: Not independently verified.**
 11. **Price fields:** a blank Unit Price leaves the bid incomplete; a blank Amount is allowed; a missing Total Bid is flagged. Invalid text and negative imported prices are flagged and treated as missing until corrected. **Status: Not independently verified.**
 12. **CSV formula safety:** export formula-like text with a spreadsheet-safe representation; verify original stored text and the Template ID check remain unchanged and no formula is executed. **Status: Not independently verified.**
-15. **Canonical Template ID serialization:** use Project Name `Road Rehab`, Bid Due Date `2026-03-15`, and Instructions `Return as CSV, not Excel.\nEmail by due date.`. Add these items in order: Item No. `1`, Description `Mobilization`, Unit `LS`, Quantity `1`; Item No. `2`, Description `Asphalt, Phase A\nOverlay Café`, Unit `TON`, Quantity `800`. Add the schedule key `Proposed duration (calendar days)` and checklist keys `Bid bond` and `Addenda acknowledged`, in that order. In these two text values, `\n` denotes one LF character. The expected 12-character check code is `E7D834982ADF`. Repeating these exact values must produce the same serialized bytes and code. Adding a trailing space or changing capitalization must preserve that exact difference in the serialization, not normalize it away. Expected result source: the canonical serialization rules in File Formats and SHA-256 over the specified byte sequence. **Status: Not independently verified.**
+15. **Canonical Template ID serialization:** use Project Name `Road Rehab`, Bid Due Date `2026-03-15`, and Instructions `Return as CSV, not Excel.\nEmail by due date.`. Add these items in order: Item No. `1`, Description `Mobilization`, Unit `LS`, Quantity `1`; Item No. `2`, Description `Asphalt, Phase A\nOverlay Café`, Unit `TON`, Quantity `800`. Add Alternate No. `1`, Description `Signal upgrades`, Unit `EA`, Quantity `2`. Add the schedule key `Proposed duration (calendar days)` and checklist keys `Bid bond` and `Addenda acknowledged`, in that order. In these text values, `\n` denotes one LF character. The expected 12-character V2 check code is `AF657BB7E28B`. Repeating these exact values must produce the same serialized bytes and code. Adding a trailing space or changing capitalization must preserve that exact difference in the serialization, not normalize it away. Expected result source: the canonical V2 serialization rules in File Formats and SHA-256 over the specified byte sequence. **Status: Not independently verified.**
 21. **Template revision UTC date:** freeze the clock at `2026-03-15T00:30:00Z` when creating a template with bid due date `2026-03-20`; its Template ID date component is `20260315`, and the due date remains a separate check-code input. Re-download the same revision and verify its saved UTC creation date and Template ID do not change. Change an immutable item description and create a revision at `2026-03-16T00:15:00Z`; verify a new snapshot is created with date component `20260316`, a new check code, and the original snapshot remains unchanged. **Status: Not independently verified.**
 
 ### Outdated bids and award eligibility
@@ -682,7 +687,7 @@ BidWise is built in 8 steps over about one week. Each step ends with something t
    - *Done when:* the app opens offline and from the Pages link, and both test runners run.
 2. **Calculation engine (`js/calc.js`):** totals, ranking and ties, math errors, estimate and budget differences, flags, the unbalanced screen, leveling, alternates, what-if and crossover, best-value, completeness and risk scores, and change order cost. *Must pass:* 1–4, 7, 18, 19, 22–25, 27.
 3. **Bid Sheet Designer and sheet export:**
-   - Item rows with unit precision, and the live preview.
+   - Base-item and alternate rows with unit precision, and the live preview.
    - Template revisions with UTC dates.
    - The SHA-256 check code, built in so it works on local files and in Node.
    - The CSV writer, with formula safety.

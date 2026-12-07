@@ -253,3 +253,9 @@ Entry format:
 - **Request:** Continue the staged build with the next spec step and commit/push each completed step.
 - **Changes:** Implemented calculation rules for totals, base and adjusted rankings, ties, math errors, estimate and budget comparisons, flags, unbalanced bids, what-if quantities and crossovers, alternate/leveling totals, best-value/completeness/risk scores, and change-order costs. Added executable shared checks for spec cases 1–4, 7, 18, 19, and 22–25 and 27.
 - **Result:** Worked. All 12 Step 2 calculation cases pass in both browser and Node runners; independent-verification statuses remain pending as required by the spec.
+
+## 43 — 2026-12-06
+- **Entered by:** Trace Jackson
+- **Request:** Use V2 Template ID serialization for contractor-facing alternates and align the spec before starting Step 3.
+- **Changes:** Aligned the workflow, bid sheet format, revision rules, canonical V2 serialization and validation vector with contractor-facing alternate rows. Alternate estimates and project-only metadata are excluded from the sheet and Template ID.
+- **Result:** Worked. `git diff --check` passes, all 12 executable Stage 2 validation cases pass, and the V2 case 15 vector independently recomputes to `AF657BB7E28B`. The 27 independent-verification statuses remain pending; Stage 3 implementation has not started.
