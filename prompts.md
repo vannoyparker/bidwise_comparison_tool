@@ -289,3 +289,9 @@ Entry format:
 - **Request:** Continue Steps 3–8 from the spec, completing each stage and committing and pushing it after validation. This entry covers Step 7: Change Orders, printed report and CSV exports.
 - **Changes:** Added eligible-award-based change-order inputs and calculation with signed quantity/precision checks, new-work markup, time, bond, contract totals and N/A handling. Added the printable summary plus seven detail sections, repeated print header/footer, and comparison, flags and scores CSV downloads with BOM, CRLF, formula-safe text and numeric fields. Added export and change-order validation coverage.
 - **Result:** Worked. All 27 executable cases pass in the Node and browser validation runners; all 27 independent-verification statuses remain pending. Browser checks confirmed the $9,639 change-order example and $137,139 revised contract, all eight report sections, chart rendering, CSV downloads and print invocation.
+
+## 49 — 2026-12-07
+- **Entered by:** Trace Jackson
+- **Request:** Continue Steps 3–8 from the spec, completing each stage and committing and pushing it after validation. This entry covers Step 8: final verification and release.
+- **Changes:** Added the project README and a GitHub Actions workflow to publish the app to GitHub Pages from the `main` branch.
+- **Result:** All 27 executable cases pass in Node and the browser runner. The sample totals, estimate, crossover, change-order total and revised contract were independently recomputed. Offline asset, tablet-sized viewport and keyboard-navigation checks passed. The Pages URL returned HTTP 404 before the new deployment workflow was pushed; final site confirmation is pending the workflow run.
