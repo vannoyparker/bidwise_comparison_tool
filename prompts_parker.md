@@ -239,8 +239,14 @@ Entry format:
   - **spec.md:** updated, with cases 1, 7, 9, 15, 18 and 24 revised. Case 15's vector is now DB864029F2A0, recomputed with Python's hashlib. Added cases 33–35 and Step 10. Updated README.
 - **Result:** Worked. `node tests/run.js` and `tests/tests.html` both pass all 35 cases. Deliberately breaking the duration math fails case 35, and disabling the median unbalanced screen fails case 7. A headless browser run of the demo found no errors and no "estimate" text anywhere. Alpha at 130 days × $500/day adds $5,000, making the what-if total $132,500 (rank 2). The report shows the duration what-if.
 
-## 57 — 2026-12-07
+## 58 — 2026-12-07
 - **Entered by:** Parker Vannoy
 - **Request:** Commit and push the pending workspace changes to GitHub.
 - **Changes:** Prepared the outstanding editor-specific prompt logs for commit; synced with GitHub before starting.
 - **Result:** Validation passed: `node tests/run.js` passes all 35 executable cases. Changes committed and pushed.
+
+## 59 — 2026-12-07
+- **Entered by:** Parker Vannoy
+- **Request:** Commit and push the prompt log files too.
+- **Changes:** Pulled first. The prompt logs (prompts.md, prompts_sienna.md, prompts_trace.md) had already been committed and pushed by another session as 7a7132e, so nothing else was pending. Renumbered that session's duplicate entry 57 to 58 and added this entry.
+- **Result:** Worked. `node tests/run.js` passes all 35 cases. Pushed.
