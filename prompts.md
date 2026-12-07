@@ -301,3 +301,9 @@ Entry format:
 - **Request:** Pull from GitHub.
 - **Changes:** Pulled Trace Jackson's 11 commits (entries 41–49): build Steps 1–8 (index.html, styles.css, js/calc.js, sheet.js, storage.js, exports.js, app.js, Chart.js in lib/, sample data, tests, README, and a GitHub Pages workflow), plus spec updates for ALTERNATE rows and V2 serialization. Added only this entry.
 - **Result:** Worked. `node tests/run.js` passes all 27 executable cases. Recomputed the V2 case 15 check code independently (AF657BB7E28B, matches). Confirmed in code that the change-order base excludes leveling and that what-if and change-order quantity changes are separate. GitHub Pages still needs the repo owner to set Settings → Pages → Source to GitHub Actions. The spec title still reads "Construction Bid Comparator." All 27 independent-verification statuses remain pending.
+
+## 51 — 2026-12-07
+- **Entered by:** Parker Vannoy
+- **Request:** Review index.html against the spec and give an opinion.
+- **Changes:** None to the app. Reviewed index.html and spot-checked app.js and styles.css. Found these gaps against the spec: build-stage labels shown to users; no project-only extra fields UI; default checklist items and checklist comments missing; no 100-character limits on project name and item descriptions; no bidder count control; no phone/portrait note; several schedule rows allowed while scoring uses one; print page numbers only work in Chrome. Added only this entry.
+- **Result:** Worked. `node tests/run.js` passes all 27 executable cases.
