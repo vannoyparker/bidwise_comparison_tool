@@ -1,9 +1,11 @@
 "use strict";
 
+const calc = require("../js/calc.js");
 const cases = require("./cases.js");
 
 function validateRegistry() {
   const errors = [];
+  const failures = [];
   const expectedIds = Array.from({ length: 27 }, function (_, index) {
     return index + 1;
   });
@@ -22,19 +24,31 @@ function validateRegistry() {
     if (testCase.status !== "pending") {
       errors.push("Case " + testCase.id + " must remain pending until implemented and verified.");
     }
+    if (testCase.test !== null && typeof testCase.test !== "function") {
+      errors.push("Case " + testCase.id + " must have an executable test or remain unimplemented.");
+    }
+    if (typeof testCase.test === "function") {
+      try {
+        testCase.test(calc);
+      } catch (error) {
+        failures.push("Case " + testCase.id + " (" + testCase.title + "): " + error.message);
+      }
+    }
   });
 
-  return errors;
+  return { errors: errors, failures: failures };
 }
 
-const errors = validateRegistry();
-if (errors.length) {
-  console.error("Validation case registry: FAIL");
-  errors.forEach(function (error) {
+const result = validateRegistry();
+if (result.errors.length || result.failures.length) {
+  console.error("Validation cases: FAIL");
+  result.errors.concat(result.failures).forEach(function (error) {
     console.error("- " + error);
   });
   process.exitCode = 1;
 } else {
-  console.log("Validation case registry: PASS");
-  console.log(cases.length + " cases registered; all are pending implementation.");
+  const executableCount = cases.filter(function (testCase) { return typeof testCase.test === "function"; }).length;
+  console.log("Validation cases: PASS — " + executableCount + " calculation cases executed.");
+  console.log((cases.length - executableCount) + " additional cases remain pending; all " +
+    cases.length + " independent-verification statuses remain pending.");
 }

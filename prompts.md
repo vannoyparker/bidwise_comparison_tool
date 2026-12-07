@@ -247,3 +247,9 @@ Entry format:
 - **Request:** Pull the current spec and prompt log, then start building the app in stages and commit and push each completed stage.
 - **Changes:** Added the offline app shell with seven workflow tabs and glossary, shared project data model, sample project fixture, pinned local Chart.js asset and license, and browser/Node validation-case registries for all 27 spec cases.
 - **Result:** Partial. The app opens offline, the browser checks for tabs/glossary passed, and the Node registry check passed. GitHub Pages is not enabled (site endpoint returns 404); this session has no authenticated GitHub settings access to enable it.
+
+## 42 — 2026-12-06
+- **Entered by:** Trace Jackson
+- **Request:** Continue the staged build with the next spec step and commit/push each completed step.
+- **Changes:** Implemented calculation rules for totals, base and adjusted rankings, ties, math errors, estimate and budget comparisons, flags, unbalanced bids, what-if quantities and crossovers, alternate/leveling totals, best-value/completeness/risk scores, and change-order costs. Added executable shared checks for spec cases 1–4, 7, 18, 19, and 22–25 and 27.
+- **Result:** Worked. All 12 Step 2 calculation cases pass in both browser and Node runners; independent-verification statuses remain pending as required by the spec.
