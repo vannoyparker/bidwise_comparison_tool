@@ -565,6 +565,77 @@
       assert(included.bids.every(function (bid) { return bid.calculatedTotal === bid.subtotal; }),
         "Base calculated totals must remain separate from included alternates.");
     },
+    13: function (calc, sheet, storage) {
+      const project = storage.createEmptyProject();
+      const historical = {
+        calculatedAt: "2026-03-15T12:00:00.000Z",
+        results: { winner: "Summit Builders", total: 12345 }
+      };
+      project.project.name = "Persistence test";
+      project.project.budget = 50000;
+      project.items = [{ number: "1", description: "Mobilization", unit: "LS", quantity: 1, estimateUnitPrice: 12345 }];
+      project.bids = [{
+        bidder: "Summit Builders",
+        submittedTotal: 12345,
+        prices: [12345],
+        sourceContentHash: "a".repeat(64),
+        outdatedReviewed: true,
+        outdatedIncluded: true
+      }];
+      project.templateRevisions = [{
+        templateId: "RFB-PERSISTENCE-20260315-A1B2C3D4E5F6",
+        createdAt: "2026-03-15T12:00:00.000Z",
+        revisionDate: "20260315",
+        items: [{ number: "1", description: "Mobilization", unit: "LS", quantity: "1" }],
+        alternates: [],
+        schedules: [],
+        checklist: []
+      }];
+      project.award = { bidder: "Summit Builders", reason: "Best value" };
+      project.calculationHistory.push(historical);
+
+      const file = storage.serializeProject(project);
+      const reopened = storage.parseProjectFile(file);
+      assert(JSON.stringify(reopened.project) === JSON.stringify(project),
+        "Project-file round trip must preserve revisions, bids, award details and historical calculations.");
+
+      const values = new Map();
+      const localStorage = {
+        getItem: function (key) { return values.has(key) ? values.get(key) : null; },
+        setItem: function (key, value) { values.set(key, value); },
+        removeItem: function (key) { values.delete(key); }
+      };
+      const timestamp = new Date("2026-03-15T12:30:00.000Z");
+      storage.saveAutosave(project, localStorage, "real", timestamp);
+      const restored = storage.loadAutosave(localStorage, "real");
+      assert(restored.savedAt === timestamp.toISOString() &&
+        JSON.stringify(restored.project) === JSON.stringify(project),
+      "Autosave restore must preserve project data and historical calculations.");
+      calc.calculateProject(restored.project);
+      assert(JSON.stringify(restored.project.calculationHistory) === JSON.stringify([historical]),
+        "Recalculating a reopened project must not replace its saved historical results.");
+      storage.saveAutosave(storage.createDemoProject(), localStorage, "demo", timestamp);
+      assert(storage.loadAutosave(localStorage, "demo") !== null &&
+        storage.loadAutosave(localStorage, "real") !== null,
+      "Real and demo autosaves must be stored separately.");
+      storage.clearAutosave(localStorage, "demo");
+      assert(storage.loadAutosave(localStorage, "demo") === null &&
+        storage.loadAutosave(localStorage, "real") !== null,
+      "Clearing demo data must not remove the real-project autosave.");
+
+      project.appVersion = "99.0.0";
+      const newer = storage.parseProjectFile(storage.serializeProject(project));
+      assert(newer.warnings.length > 0 &&
+        JSON.stringify(newer.project.calculationHistory) === JSON.stringify([historical]),
+      "A newer app version must warn while preserving historical results.");
+      let rejected = false;
+      try {
+        storage.parseProjectFile(JSON.stringify(Object.assign({}, project, { schemaVersion: 999 })));
+      } catch (error) {
+        rejected = error.message.indexOf("Unsupported project schema") !== -1;
+      }
+      assert(rejected, "Unsupported project schemas must be refused.");
+    },
     15: function (calc, sheet) {
       const project = templateProject();
       assert(sheet.templateCheckCode(project) === "AF657BB7E28B",

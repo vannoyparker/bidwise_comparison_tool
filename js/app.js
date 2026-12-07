@@ -7,15 +7,252 @@
   const glossaryScrim = document.getElementById("glossary-scrim");
   const glossaryOpen = document.getElementById("glossary-open");
   const glossaryClose = document.getElementById("glossary-close");
+  const storage = global.BidWise.storage;
 
   const state = {
-    project: global.BidWise.storage.createEmptyProject(),
+    project: storage.createEmptyProject(),
     activeTab: "designer",
+    workspace: "real",
+    realProject: null,
+    demoProject: null,
+    dirtyByWorkspace: { real: false, demo: false },
     importResults: [],
     pendingImport: null
   };
 
-  global.BidWise.sheet.mountDesigner(state.project, { document: document });
+  const designerController = global.BidWise.sheet.mountDesigner(state.project, { document: document });
+  state.realProject = storage.cloneProject(state.project);
+  const workspaceStatus = document.getElementById("workspace-status");
+  let autosaveTimer = null;
+
+  function setWorkspaceStatus(message, status) {
+    workspaceStatus.textContent = message;
+    workspaceStatus.className = "status-message" + (status ? " status-" + status : "");
+  }
+
+  function replaceProject(target, source) {
+    Object.keys(target).forEach(function (key) { delete target[key]; });
+    Object.assign(target, storage.cloneProject(source));
+  }
+
+  function formatTimestamp(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  }
+
+  function updateWorkspaceControls() {
+    const demoActive = state.workspace === "demo";
+    document.getElementById("workspace-mode").textContent = demoActive
+      ? "Demonstration workspace — isolated from your real project"
+      : "Real project";
+    document.getElementById("save-project").disabled = demoActive;
+    document.getElementById("open-project").disabled = demoActive;
+    const loadDemoButton = document.getElementById("load-demo");
+    loadDemoButton.hidden = demoActive;
+    loadDemoButton.textContent = state.demoProject
+      ? "Open saved demonstration workspace"
+      : "Load demonstration data";
+    document.getElementById("return-real-project").hidden = !demoActive;
+    document.getElementById("reset-demo").hidden = !demoActive;
+    document.getElementById("clear-demo").hidden = !demoActive;
+  }
+
+  function prepareDemoProject() {
+    const project = storage.createDemoProject();
+    const revision = global.BidWise.sheet.createTemplateRevision(project);
+    project.bids.forEach(function (bid) {
+      bid.sourceTemplateId = revision.templateId;
+    });
+    return project;
+  }
+
+  function saveCurrentAutosave() {
+    designerController.sync();
+    const savedAt = storage.saveAutosave(state.project, null, state.workspace);
+    const snapshot = storage.cloneProject(state.project);
+    if (state.workspace === "demo") state.demoProject = snapshot;
+    else state.realProject = snapshot;
+    setWorkspaceStatus(
+      (state.workspace === "demo" ? "Demonstration workspace autosaved separately at " : "Autosaved at ") +
+      formatTimestamp(savedAt) + ". Download a project file for a separate backup.",
+      "success"
+    );
+    return savedAt;
+  }
+
+  function markProjectChanged() {
+    state.dirtyByWorkspace[state.workspace] = true;
+    setWorkspaceStatus("Changes pending autosave. They are not yet saved to a project file.", "warning");
+    if (autosaveTimer !== null) global.clearTimeout(autosaveTimer);
+    autosaveTimer = global.setTimeout(function () {
+      autosaveTimer = null;
+      try {
+        saveCurrentAutosave();
+      } catch (error) {
+        setWorkspaceStatus("Autosave failed: " + error.message + " Download a project file to protect your work.", "error");
+      }
+    }, 1000);
+  }
+
+  function savePendingAutosave() {
+    if (autosaveTimer !== null) {
+      global.clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+    if (state.dirtyByWorkspace[state.workspace]) {
+      try {
+        saveCurrentAutosave();
+        return true;
+      } catch (error) {
+        setWorkspaceStatus("Autosave failed: " + error.message, "error");
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function refreshWorkspaceViews(message, status) {
+    state.importResults = [];
+    state.pendingImport = null;
+    clearDuplicatePanel();
+    document.getElementById("import-results").replaceChildren();
+    designerController.load();
+    renderTypedRows();
+    renderBids();
+    renderImportResults();
+    if (message) setWorkspaceStatus(message, status || "success");
+  }
+
+  function restoreRealAutosave() {
+    try {
+      const saved = storage.loadAutosave();
+      if (!saved) return;
+      if (!global.confirm("Restore your last real session from " + formatTimestamp(saved.savedAt) + "?")) {
+        setWorkspaceStatus("Starting a new real project. The previous autosave remains available until the next change.", "warning");
+        return;
+      }
+      replaceProject(state.project, saved.project);
+      state.realProject = storage.cloneProject(saved.project);
+      state.dirtyByWorkspace.real = false;
+      designerController.load();
+      setWorkspaceStatus(saved.warnings.length
+        ? saved.warnings.join(" ")
+        : "Restored your real project from " + formatTimestamp(saved.savedAt) + ".", saved.warnings.length ? "warning" : "success");
+    } catch (error) {
+      setWorkspaceStatus("Could not restore the saved real project: " + error.message, "error");
+    }
+  }
+
+  function loadSavedDemoWorkspace() {
+    try {
+      const saved = storage.loadAutosave(null, "demo");
+      state.demoProject = saved ? storage.cloneProject(saved.project) : null;
+    } catch (error) {
+      setWorkspaceStatus("Could not read the saved demonstration workspace: " + error.message, "error");
+    }
+  }
+
+  function openDemoWorkspace() {
+    if (!savePendingAutosave()) return;
+    state.realProject = storage.cloneProject(state.project);
+    if (!state.demoProject) state.demoProject = prepareDemoProject();
+    replaceProject(state.project, state.demoProject);
+    state.workspace = "demo";
+    updateWorkspaceControls();
+    refreshWorkspaceViews("Demonstration data is open in its own workspace.", "success");
+    state.dirtyByWorkspace.demo = false;
+    setWorkspaceStatus("Demonstration workspace is separate; real project data is unchanged.", "success");
+  }
+
+  function returnToRealWorkspace() {
+    if (!savePendingAutosave()) return;
+    state.demoProject = storage.cloneProject(state.project);
+    replaceProject(state.project, state.realProject || storage.createEmptyProject());
+    state.workspace = "real";
+    updateWorkspaceControls();
+    refreshWorkspaceViews("Returned to the real project.", "success");
+    state.dirtyByWorkspace.demo = false;
+  }
+
+  function resetDemoWorkspace() {
+    if (!global.confirm("Reset the demonstration workspace to its sample project?")) return;
+    state.demoProject = prepareDemoProject();
+    if (state.workspace === "demo") {
+      replaceProject(state.project, state.demoProject);
+      refreshWorkspaceViews("Demonstration workspace reset.", "success");
+    }
+    state.dirtyByWorkspace.demo = true;
+    if (state.workspace === "demo") markProjectChanged();
+  }
+
+  function clearDemoWorkspace() {
+    if (!global.confirm("Clear the demonstration workspace and its autosave? Your real project will not be changed.")) return;
+    if (autosaveTimer !== null && state.workspace === "demo") {
+      global.clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+    try {
+      storage.clearAutosave(null, "demo");
+    } catch (error) {
+      setWorkspaceStatus("Could not clear demonstration data: " + error.message, "error");
+      return;
+    }
+    state.demoProject = null;
+    state.dirtyByWorkspace.demo = false;
+    if (state.workspace === "demo") {
+      replaceProject(state.project, state.realProject || storage.createEmptyProject());
+      state.workspace = "real";
+      updateWorkspaceControls();
+      refreshWorkspaceViews("Demonstration data cleared. Returned to the real project.", "success");
+    } else {
+      updateWorkspaceControls();
+      setWorkspaceStatus("Demonstration data cleared. The real project was not changed.", "success");
+    }
+  }
+
+  function saveProjectFile() {
+    if (state.workspace !== "real") return;
+    try {
+      designerController.sync();
+      const fileName = storage.downloadProject(state.project);
+      state.dirtyByWorkspace.real = false;
+      setWorkspaceStatus("Project file download started: " + fileName + ". Keep this file as your separate backup.", "success");
+    } catch (error) {
+      setWorkspaceStatus("Could not save project file: " + error.message, "error");
+    }
+  }
+
+  async function openProjectFile(file) {
+    try {
+      const bytes = await file.arrayBuffer();
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      const opened = storage.parseProjectFile(text);
+      if (state.dirtyByWorkspace.real &&
+          !global.confirm("Opening this file will replace unsaved changes in the current project. Continue?")) {
+        setWorkspaceStatus("Project file was not opened.", "warning");
+        return;
+      }
+      if (autosaveTimer !== null) {
+        global.clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+      }
+      replaceProject(state.project, opened.project);
+      state.realProject = storage.cloneProject(opened.project);
+      state.dirtyByWorkspace.real = false;
+      let autosaveError = "";
+      try {
+        storage.saveAutosave(state.project, null, "real");
+      } catch (error) {
+        autosaveError = " The project opened, but autosave failed: " + error.message;
+      }
+      refreshWorkspaceViews(
+        (opened.warnings.length ? opened.warnings.join(" ") : "Project file opened and validated.") + autosaveError,
+        opened.warnings.length || autosaveError ? "warning" : "success"
+      );
+    } catch (error) {
+      setWorkspaceStatus("Could not open project file: " + error.message, "error");
+    }
+  }
 
   function activateTab(tab, moveFocus) {
     const selectedTab = tab.dataset.tab;
@@ -264,6 +501,7 @@
         state.project, pending.bid, choice, existingId
       );
       clearDuplicatePanel();
+      markProjectChanged();
       setImportStatus(result.replaced ? "Existing bid replaced." : "Bid added to this project.", "success");
       renderBids();
     } catch (error) {
@@ -317,6 +555,7 @@
     try {
       global.BidWise.sheet.resolveDuplicateImport(state.project, pending.bid);
       clearDuplicatePanel();
+      markProjectChanged();
       renderBids();
       setImportStatus("Bidder name saved and bid imported.", "warning");
     } catch (error) {
@@ -341,6 +580,7 @@
         setImportStatus("Duplicate confirmation is required before this bid can be added.", "warning");
       } else {
         global.BidWise.sheet.resolveDuplicateImport(state.project, result.bid);
+        markProjectChanged();
         setImportStatus(result.status + " bid imported.", result.status === "Flagged" ? "warning" : "success");
         renderBids();
       }
@@ -399,6 +639,7 @@
         return;
       }
       state.project.bids.push(bid);
+      markProjectChanged();
       renderBids();
       form.reset();
       setImportStatus("Typed bid added. Blank prices and totals remain missing, not zero.", "success");
@@ -467,6 +708,7 @@
     const bid = state.project.bids[Number(button.dataset.includeOutdated || button.dataset.excludeOutdated)];
     try {
       global.BidWise.sheet.reviewOutdatedBid(bid, Boolean(includeButton));
+      markProjectChanged();
       renderBids();
       setImportStatus(includeButton
         ? "Outdated differences reviewed and bid explicitly included."
@@ -478,8 +720,35 @@
   document.addEventListener("bidwise:revision-saved", function () {
     renderTypedRows();
     renderBids();
+    markProjectChanged();
     setImportStatus("Current sheet revision saved. Returned bids can now be entered.", "success");
   });
+  document.addEventListener("bidwise:project-change", markProjectChanged);
+  document.getElementById("save-project").addEventListener("click", saveProjectFile);
+  document.getElementById("open-project").addEventListener("click", function () {
+    document.getElementById("project-file").click();
+  });
+  document.getElementById("project-file").addEventListener("change", function (event) {
+    const file = event.currentTarget.files && event.currentTarget.files[0];
+    if (file) openProjectFile(file);
+    event.currentTarget.value = "";
+  });
+  document.getElementById("load-demo").addEventListener("click", openDemoWorkspace);
+  document.getElementById("return-real-project").addEventListener("click", returnToRealWorkspace);
+  document.getElementById("reset-demo").addEventListener("click", resetDemoWorkspace);
+  document.getElementById("clear-demo").addEventListener("click", clearDemoWorkspace);
+  global.addEventListener("beforeunload", function (event) {
+    const hasUnsavedFileChanges = Object.keys(state.dirtyByWorkspace).some(function (workspace) {
+      return state.dirtyByWorkspace[workspace];
+    });
+    if (!hasUnsavedFileChanges) return;
+    savePendingAutosave();
+    event.preventDefault();
+    event.returnValue = "";
+  });
+  restoreRealAutosave();
+  loadSavedDemoWorkspace();
+  updateWorkspaceControls();
   renderTypedRows();
   renderBids();
 

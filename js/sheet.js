@@ -953,11 +953,6 @@
     project.schedules = project.schedules || [];
     project.checklist = project.checklist || [];
     project.templateRevisions = project.templateRevisions || [];
-    document.getElementById("project-name").value = project.project.name || "";
-    document.getElementById("bid-due-date").value = project.project.bidDueDate || "";
-    document.getElementById("project-instructions").value = project.project.instructions || "";
-    document.getElementById("schedule-definitions").value = project.schedules.map(rowKey).join("\n");
-    document.getElementById("checklist-definitions").value = project.checklist.map(rowKey).join("\n");
 
     function syncProject() {
       project.project.name = document.getElementById("project-name").value;
@@ -1010,9 +1005,26 @@
       refresh();
     }
 
-    renderAllRows();
-    form.addEventListener("input", refresh);
-    form.addEventListener("change", refresh);
+    function loadProjectIntoForm() {
+      document.getElementById("project-name").value = project.project.name || "";
+      document.getElementById("bid-due-date").value = project.project.bidDueDate || "";
+      document.getElementById("project-instructions").value = project.project.instructions || "";
+      document.getElementById("schedule-definitions").value = project.schedules.map(rowKey).join("\n");
+      document.getElementById("checklist-definitions").value = project.checklist.map(rowKey).join("\n");
+      renderAllRows();
+    }
+
+    function notifyProjectChanged() {
+      document.dispatchEvent(new document.defaultView.Event("bidwise:project-change"));
+    }
+
+    function handleProjectInput() {
+      refresh();
+      notifyProjectChanged();
+    }
+
+    form.addEventListener("input", handleProjectInput);
+    form.addEventListener("change", handleProjectInput);
     addItem.addEventListener("click", function () {
       syncProject();
       project.items.push({
@@ -1023,6 +1035,7 @@
         estimateUnitPrice: null
       });
       renderAllRows();
+      notifyProjectChanged();
       itemBody.lastElementChild.querySelector('[data-field="description"]').focus();
     });
     addAlternate.addEventListener("click", function () {
@@ -1035,6 +1048,7 @@
         estimateUnitPrice: null
       });
       renderAllRows();
+      notifyProjectChanged();
       alternateBody.lastElementChild.querySelector('[data-field="description"]').focus();
     });
     form.addEventListener("click", function (event) {
@@ -1044,13 +1058,15 @@
       const rows = button.dataset.removeRow === "alternate" ? project.alternates : project.items;
       rows.splice(Number(button.dataset.index), 1);
       renderAllRows();
+      notifyProjectChanged();
     });
     revisionButton.addEventListener("click", function () {
       try {
         syncProject();
         const revision = createTemplateRevision(project);
         refresh("Saved template revision " + revision.revisionDate + ".");
-        document.dispatchEvent(new Event("bidwise:revision-saved"));
+        document.dispatchEvent(new document.defaultView.Event("bidwise:revision-saved"));
+        notifyProjectChanged();
       } catch (error) {
         status.textContent = "Could not save template revision: " + error.message;
         status.className = "status-message status-error";
@@ -1073,7 +1089,8 @@
       }
     });
     print.addEventListener("click", function () { document.defaultView.print(); });
-    refresh();
+    loadProjectIntoForm();
+    return { load: loadProjectIntoForm, sync: syncProject };
   }
 
   const api = Object.freeze({

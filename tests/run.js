@@ -2,6 +2,7 @@
 
 const calc = require("../js/calc.js");
 const sheet = require("../js/sheet.js");
+const storage = require("../js/storage.js");
 const cases = require("./cases.js");
 
 function validateRegistry() {
@@ -30,7 +31,7 @@ function validateRegistry() {
     }
     if (typeof testCase.test === "function") {
       try {
-        testCase.test(calc, sheet);
+        testCase.test(calc, sheet, storage);
       } catch (error) {
         failures.push("Case " + testCase.id + " (" + testCase.title + "): " + error.message);
       }

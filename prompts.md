@@ -271,3 +271,9 @@ Entry format:
 - **Request:** Continue the staged build through spec steps 3–8, committing and pushing each completed step.
 - **Changes:** Completed Step 4 with a strict UTF-8/RFC-style CSV parser, saved-revision/layout/immutable-cell validation, price and total checks, source fingerprints, duplicate replace-or-keep-both decisions, outdated item/alternate matching and review, typed bids, and Bid Entry screens. Added executable checks for cases 5, 6, 9, 10, 11, 16 and 20.
 - **Result:** Worked. All 24 executable validation cases pass in Node and the browser runner; browser checks confirmed typed bid entry, a valid CSV import and duplicate confirmation. The remaining 3 cases and all 27 independent-verification statuses remain pending.
+
+## 46 — 2026-12-07
+- **Entered by:** Trace Jackson
+- **Request:** Continue through spec steps 3–8, implementing each stage and committing and pushing it after validation.
+- **Changes:** Completed Step 5 with versioned project JSON serialization and validation, project file open/download, one-second local autosave and the dated restore prompt, saved calculation-history preservation, and an isolated demo workspace that can be reopened, reset or cleared. Added reloadable designer controls and executable round-trip/autosave checks for case 13.
+- **Result:** Worked. All 25 executable validation cases pass in Node and the browser runner. Browser checks verified the save-file JSON Blob/name, valid and rejected project-file opening, autosave and restoration, and real/demo workspace isolation; 2 validation cases and all 27 independent-verification statuses remain pending.

@@ -22,9 +22,18 @@
         <h1>BidWise</h1>
       </div>
     </div>
-    <button class="button button-quiet" id="glossary-open" type="button" aria-controls="glossary" aria-expanded="false">
-      Glossary
-    </button>
+    <div class="header-actions">
+      <button class="button button-quiet" id="save-project" type="button">Save project</button>
+      <button class="button button-quiet" id="open-project" type="button">Open project</button>
+      <input id="project-file" type="file" accept=".json,application/json" hidden>
+      <button class="button button-quiet" id="load-demo" type="button">Load demonstration data</button>
+      <button class="button button-quiet" id="return-real-project" type="button" hidden>Return to real project</button>
+      <button class="button button-quiet" id="reset-demo" type="button" hidden>Reset demo</button>
+      <button class="button button-quiet" id="clear-demo" type="button" hidden>Clear demo data</button>
+      <button class="button button-quiet" id="glossary-open" type="button" aria-controls="glossary" aria-expanded="false">
+        Glossary
+      </button>
+    </div>
   </header>
 
   <main id="main">
@@ -33,6 +42,10 @@
       <h2 id="welcome-title">Compare bids with clarity.</h2>
       <p>Set up a bid sheet, review contractor prices and document your comparison. You make the award decision; BidWise helps organize the information.</p>
     </section>
+    <div class="workspace-banner">
+      <strong id="workspace-mode">Real project</strong>
+      <p id="workspace-status" role="status" aria-live="polite">Project changes autosave in this browser.</p>
+    </div>
 
     <nav class="tabs" aria-label="Project workflow" role="tablist">
       <button class="tab is-active" id="tab-designer" type="button" role="tab" aria-selected="true" aria-controls="panel-designer" data-tab="designer">Bid Sheet Designer</button>
@@ -226,7 +239,7 @@
   <div class="scrim" id="glossary-scrim" hidden></div>
   <footer class="app-footer">
     <p>BidWise is a decision aid. The user makes the award decision.</p>
-    <p>Project data stays in this browser.</p>
+    <p>Project data stays in this browser. Download a project file for a separate backup.</p>
   </footer>
 </body>
 </html>
