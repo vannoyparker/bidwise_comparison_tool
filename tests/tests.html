@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BidWise validation cases</title>
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    body { padding: 1.5rem; }
+    main { min-height: 0; padding: 0; }
+    .case-list { padding-left: 1.5rem; }
+    .case-list li { margin: 0.75rem 0; }
+    .status { color: #72521c; font-size: 0.85rem; font-weight: 700; }
+    .result { margin-bottom: 1rem; padding: 0.8rem 1rem; border-radius: 0.5rem; }
+    .result.pass { background: #e8f4ec; color: #225c39; }
+    .result.fail { background: #fae9e7; color: #872e23; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Build stage 1</p>
+    <h1>BidWise validation cases</h1>
+    <p>Cases are shared with the Node runner. Pending means the feature has not yet been implemented and verified.</p>
+    <div id="result" class="result" role="status" aria-live="polite">Loading validation cases…</div>
+    <ol id="case-list" class="case-list"></ol>
+  </main>
+  <script src="cases.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var cases = window.BidWiseCases || [];
+      var list = document.getElementById("case-list");
+      var result = document.getElementById("result");
+      var valid = cases.length === 27 && cases.every(function (testCase, index) {
+        return testCase.id === index + 1 && testCase.title && testCase.requirement && testCase.status === "pending";
+      });
+
+      cases.forEach(function (testCase) {
+        var item = document.createElement("li");
+        var title = document.createElement("strong");
+        var status = document.createElement("span");
+        var description = document.createElement("p");
+        title.textContent = testCase.title;
+        status.className = "status";
+        status.textContent = " — PENDING";
+        description.textContent = testCase.requirement;
+        item.append(title, status, description);
+        list.appendChild(item);
+      });
+
+      result.classList.add(valid ? "pass" : "fail");
+      result.textContent = valid
+        ? "PASS — " + cases.length + " validation cases registered; all are pending implementation."
+        : "FAIL — Validation case registry is incomplete or invalid.";
+      document.title = (valid ? "PASS — " : "FAIL — ") + "BidWise validation cases";
+    })();
+  </script>
+</body>
+</html>

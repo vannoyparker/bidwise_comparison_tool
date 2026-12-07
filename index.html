@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183c52">
+  <title>BidWise | Construction Bid Comparator</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="lib/chart.umd.min.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/calc.js"></script>
+  <script src="js/sheet.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">B</div>
+      <div>
+        <p class="eyebrow">Construction bid comparator</p>
+        <h1>BidWise</h1>
+      </div>
+    </div>
+    <button class="button button-quiet" id="glossary-open" type="button" aria-controls="glossary" aria-expanded="false">
+      Glossary
+    </button>
+  </header>
+
+  <main id="main">
+    <section class="welcome" aria-labelledby="welcome-title">
+      <p class="eyebrow">Project workspace</p>
+      <h2 id="welcome-title">Compare bids with clarity.</h2>
+      <p>Set up a bid sheet, review contractor prices and document your comparison. You make the award decision; BidWise helps organize the information.</p>
+    </section>
+
+    <nav class="tabs" aria-label="Project workflow" role="tablist">
+      <button class="tab is-active" id="tab-designer" type="button" role="tab" aria-selected="true" aria-controls="panel-designer" data-tab="designer">Bid Sheet Designer</button>
+      <button class="tab" id="tab-entry" type="button" role="tab" aria-selected="false" aria-controls="panel-entry" data-tab="entry" tabindex="-1">Bid Entry</button>
+      <button class="tab" id="tab-compare" type="button" role="tab" aria-selected="false" aria-controls="panel-compare" data-tab="compare" tabindex="-1">Compare</button>
+      <button class="tab" id="tab-adjust" type="button" role="tab" aria-selected="false" aria-controls="panel-adjust" data-tab="adjust" tabindex="-1">Adjust</button>
+      <button class="tab" id="tab-scores" type="button" role="tab" aria-selected="false" aria-controls="panel-scores" data-tab="scores" tabindex="-1">Scores</button>
+      <button class="tab" id="tab-change-orders" type="button" role="tab" aria-selected="false" aria-controls="panel-change-orders" data-tab="change-orders" tabindex="-1">Change Orders</button>
+      <button class="tab" id="tab-report" type="button" role="tab" aria-selected="false" aria-controls="panel-report" data-tab="report" tabindex="-1">Report</button>
+    </nav>
+
+    <section class="workspace" id="panel-designer" role="tabpanel" aria-labelledby="tab-designer" data-panel="designer" tabindex="0">
+      <div class="stage-card">
+        <span class="stage-number" aria-hidden="true">1</span>
+        <div>
+          <p class="eyebrow">Build stage 1 of 8</p>
+          <h2>Bid Sheet Designer</h2>
+          <p>The workspace is ready. This stage establishes the app shell and data model; sheet design and export arrive in a later stage.</p>
+        </div>
+      </div>
+      <div class="empty-state">
+        <div class="empty-icon" aria-hidden="true">+</div>
+        <h3>Start with a project</h3>
+        <p>Project setup, bid items and the contractor sheet preview will appear here.</p>
+      </div>
+    </section>
+
+    <section class="workspace" id="panel-entry" role="tabpanel" aria-labelledby="tab-entry" data-panel="entry" tabindex="0" hidden>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">2</span><div><p class="eyebrow">Bid intake</p><h2>Bid Entry</h2><p>Import returned bid sheets or enter bid prices by hand.</p></div></div>
+      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>No bids entered</h3><p>Bid intake becomes available after the bid sheet and import stages are built.</p></div>
+    </section>
+
+    <section class="workspace" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" data-panel="compare" tabindex="0" hidden>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">3</span><div><p class="eyebrow">Review results</p><h2>Compare</h2><p>Review totals, rankings, estimate differences and warning flags.</p></div></div>
+      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>Comparison is not ready</h3><p>Enter at least two eligible bids to compare them in a later stage.</p></div>
+    </section>
+
+    <section class="workspace" id="panel-adjust" role="tabpanel" aria-labelledby="tab-adjust" data-panel="adjust" tabindex="0" hidden>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">4</span><div><p class="eyebrow">Explore scenarios</p><h2>Adjust</h2><p>Explore leveling, alternates and quantity changes without changing original bids.</p></div></div>
+      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>No adjustments yet</h3><p>Scenario controls will be available after comparison calculations are built.</p></div>
+    </section>
+
+    <section class="workspace" id="panel-scores" role="tabpanel" aria-labelledby="tab-scores" data-panel="scores" tabindex="0" hidden>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">5</span><div><p class="eyebrow">Record the decision</p><h2>Scores</h2><p>Review price, schedule, safety, experience, completeness and risk information, then record your award.</p></div></div>
+      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>Scores are not ready</h3><p>Scoring and award controls will follow the comparison stages.</p></div>
+    </section>
+
+    <section class="workspace" id="panel-change-orders" role="tabpanel" aria-labelledby="tab-change-orders" data-panel="change-orders" tabindex="0" hidden>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">6</span><div><p class="eyebrow">After award</p><h2>Change Orders</h2><p>Price a change order using the eligible awarded bidder's unit prices.</p></div></div>
+      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>No award recorded</h3><p>Record an award before pricing change orders.</p></div>
+    </section>
+
+    <section class="workspace" id="panel-report" role="tabpanel" aria-labelledby="tab-report" data-panel="report" tabindex="0" hidden>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">7</span><div><p class="eyebrow">Document the comparison</p><h2>Report</h2><p>Print or export the comparison details completed so far.</p></div></div>
+      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>Report not yet available</h3><p>Report and export tools will be added in a later stage.</p></div>
+    </section>
+  </main>
+
+  <aside class="glossary" id="glossary" aria-label="Construction bid glossary" aria-hidden="true" hidden>
+    <div class="glossary-header">
+      <div><p class="eyebrow">Reference</p><h2>Glossary</h2></div>
+      <button class="icon-button" id="glossary-close" type="button" aria-label="Close glossary">×</button>
+    </div>
+    <dl>
+      <dt>Bid item</dt><dd>A defined part of the work that bidders price.</dd>
+      <dt>Lump sum (LS)</dt><dd>A single price for the complete described item of work.</dd>
+      <dt>Unit price</dt><dd>The bidder's price for one unit of an item.</dd>
+      <dt>Amount (extended price)</dt><dd>Quantity multiplied by unit price.</dd>
+      <dt>Engineer's estimate</dt><dd>The owner's estimated price for the work, used as a comparison reference.</dd>
+      <dt>Low bidder</dt><dd>The eligible bidder with the lowest complete, comparable total. This is not an award decision.</dd>
+      <dt>Leveling</dt><dd>A documented adjustment used to compare bids on a consistent basis.</dd>
+      <dt>Alternate</dt><dd>Optional work that can be included or excluded from a comparison.</dd>
+      <dt>Unbalanced bid</dt><dd>A bid with prices that are notably high on some items and low on others.</dd>
+      <dt>Bid bond</dt><dd>A commitment that supports a bidder's obligation to enter a contract if selected.</dd>
+      <dt>Addenda</dt><dd>Written updates or clarifications issued for the bid documents.</dd>
+      <dt>Change order</dt><dd>A change to the work or contract after award.</dd>
+      <dt>Markup</dt><dd>An added percentage applied to the cost of new work.</dd>
+    </dl>
+  </aside>
+  <div class="scrim" id="glossary-scrim" hidden></div>
+  <footer class="app-footer">
+    <p>BidWise is a decision aid. The user makes the award decision.</p>
+    <p>Project data stays in this browser.</p>
+  </footer>
+</body>
+</html>

@@ -241,3 +241,9 @@ Entry format:
 - **Request:** Push, commit and approve.
 - **Changes:** Pulled; already up to date. Nothing new to push except this log entry (the Build Plan and Team Workflow were pushed in entry 39). There was no pull request or pending item to approve.
 - **Result:** Worked. There's no app code yet, so the validation cases can't run.
+
+## 41 — 2026-12-06
+- **Entered by:** Trace Jackson
+- **Request:** Pull the current spec and prompt log, then start building the app in stages and commit and push each completed stage.
+- **Changes:** Added the offline app shell with seven workflow tabs and glossary, shared project data model, sample project fixture, pinned local Chart.js asset and license, and browser/Node validation-case registries for all 27 spec cases.
+- **Result:** Partial. The app opens offline, the browser checks for tabs/glossary passed, and the Node registry check passed. GitHub Pages is not enabled (site endpoint returns 404); this session has no authenticated GitHub settings access to enable it.

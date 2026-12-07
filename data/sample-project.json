@@ -1,0 +1,62 @@
+{
+  "appVersion": "0.1.0",
+  "schemaVersion": 1,
+  "calculationRulesVersion": 1,
+  "project": {
+    "name": "Sample Road Rehabilitation",
+    "bidDueDate": "2026-03-15",
+    "instructions": "Return the completed sheet as a CSV file.",
+    "currency": "USD",
+    "budget": 130000
+  },
+  "items": [
+    { "number": "1", "description": "Mobilization", "unit": "LS", "quantity": 1, "estimateUnitPrice": 20000 },
+    { "number": "2", "description": "Excavation", "unit": "CY", "quantity": 1000, "estimateUnitPrice": 12 },
+    { "number": "3", "description": "Aggregate base", "unit": "TON", "quantity": 500, "estimateUnitPrice": 30 },
+    { "number": "4", "description": "Asphalt paving", "unit": "TON", "quantity": 800, "estimateUnitPrice": 100 }
+  ],
+  "schedules": [],
+  "checklist": [],
+  "customMetadata": [],
+  "templateRevisions": [],
+  "bids": [
+    {
+      "bidder": "Alpha",
+      "submittedTotal": 127500,
+      "prices": [18000, 11, 29, 105],
+      "scheduleDays": null,
+      "safetyPoints": null,
+      "experiencePoints": null
+    },
+    {
+      "bidder": "Bravo",
+      "submittedTotal": 128100,
+      "prices": [25000, 14, 31, 92],
+      "scheduleDays": null,
+      "safetyPoints": null,
+      "experiencePoints": null
+    },
+    {
+      "bidder": "Charlie",
+      "submittedTotal": 134600,
+      "prices": [22000, 17, 28, 102],
+      "scheduleDays": null,
+      "safetyPoints": null,
+      "experiencePoints": null
+    }
+  ],
+  "settings": {
+    "flagThreshold": 25,
+    "scoringWeights": {
+      "price": 60,
+      "schedule": 20,
+      "safety": 10,
+      "experience": 10
+    }
+  },
+  "adjustments": [],
+  "alternates": [],
+  "award": null,
+  "changeOrder": null,
+  "calculationHistory": []
+}
