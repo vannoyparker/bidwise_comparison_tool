@@ -2,8 +2,6 @@
 
 BidWise is an offline-capable construction bid comparison tool. It helps organize contractor bid sheets, compare prices, document flags, evaluate scores, record an award and price change orders. The user makes every award decision.
 
-**Hosted app:** [Open BidWise on GitHub Pages](https://vannoyparker.github.io/bidwise_comparison_tool/)
-
 ## Use the app
 
 - Open `index.html` in a current desktop or tablet browser. The app has no package installation or server requirement.
@@ -16,6 +14,10 @@ BidWise is an offline-capable construction bid comparison tool. It helps organiz
 ## Offline operation
 
 The application scripts, styles and Chart.js dependency are included in this repository. No third-party CDN or service is required to open the local app.
+
+## GitHub Pages deployment
+
+The workflow deploys on pushes to `main`. Before the first deployment, a repository administrator must enable Pages in **Settings → Pages → Build and deployment** and set the source to **GitHub Actions**. The workflow token cannot enable this repository setting. After enabling Pages, run the workflow from the Actions tab or push a new commit. The hosted URL is <https://vannoyparker.github.io/bidwise_comparison_tool/>.
 
 ## Validation
 
