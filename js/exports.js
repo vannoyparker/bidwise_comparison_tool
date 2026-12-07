@@ -189,7 +189,7 @@
       "Outdated Review Status", "Adjusted Total ($)", "Schedule (days)", "Price Points",
       "Schedule Points", "Safety Points", "Experience Points", "Best Value",
       "Best-Value Score Status", "Omitted Score Factors", "Completeness", "Risk",
-      "Risk Breakdown", "Awarded (Yes/No)"
+      "Risk Breakdown", "Edited (Yes/No)", "Awarded (Yes/No)"
     ]];
     result.bids.filter(function (bid) {
       return Boolean(bid.source.imported || bid.source.sourceFileName || bid.source.importStatus);
@@ -218,6 +218,7 @@
         unreviewedOutdated ? "" : Object.keys(bid.riskBreakdown || {}).map(function (key) {
           return key + ": " + bid.riskBreakdown[key];
         }).join("; "),
+        source.edited ? "Yes" : "No",
         project.award && project.award.bidder === bid.bidder ? "Yes" : "No"
       ]);
     });

@@ -670,6 +670,37 @@
     }
   }
 
+  // Lighter series colors for dark mode; the printable report always keeps the light palette.
+  const DARK_SERIES_COLORS = { "#183c52": "#7fb6d8", "#bd6b36": "#eb9d66", "#6c8c75": "#93c49f", "#8268a5": "#bfa5e3" };
+
+  function themeChartConfig(canvas, config) {
+    const dark = document.documentElement.dataset.theme === "dark" && !canvas.closest("#report-content");
+    if (!dark) return config;
+    const swap = function (value) {
+      if (Array.isArray(value)) return value.map(swap);
+      return typeof value === "string" && DARK_SERIES_COLORS[value.toLowerCase()] ? DARK_SERIES_COLORS[value.toLowerCase()] : value;
+    };
+    (config.data && config.data.datasets || []).forEach(function (dataset) {
+      ["backgroundColor", "borderColor", "pointBackgroundColor"].forEach(function (key) {
+        if (dataset[key] !== undefined) dataset[key] = swap(dataset[key]);
+      });
+    });
+    const text = "#dce7ee";
+    const grid = "rgba(220, 231, 238, 0.16)";
+    config.options = config.options || {};
+    Object.keys(config.options.scales || {}).forEach(function (key) {
+      const scale = config.options.scales[key];
+      scale.ticks = Object.assign({ color: text }, scale.ticks);
+      scale.grid = Object.assign({ color: grid }, scale.grid);
+      if (scale.title) scale.title.color = text;
+    });
+    config.options.plugins = config.options.plugins || {};
+    const legend = config.options.plugins.legend = config.options.plugins.legend || {};
+    legend.labels = Object.assign({ color: text }, legend.labels);
+    if (config.options.plugins.title) config.options.plugins.title.color = text;
+    return config;
+  }
+
   function drawChart(id, config) {
     destroyChart(id);
     if (typeof global.Chart !== "function") {
@@ -677,7 +708,7 @@
     }
     const canvas = document.getElementById(id);
     state.charts = state.charts || {};
-    state.charts[id] = new global.Chart(canvas.getContext("2d"), config);
+    state.charts[id] = new global.Chart(canvas.getContext("2d"), themeChartConfig(canvas, config));
   }
 
   function renderBidTotalChart(result) {
@@ -1405,6 +1436,16 @@
     return paragraph;
   }
 
+  function formatEditValue(field, value) {
+    if (value === null || value === undefined || value === "") return "Blank";
+    if (typeof value === "number") {
+      if (/\(\$/.test(field)) return formatMoney(value);
+      if (/days/.test(field)) return formatNumber(value) + " calendar days";
+      return formatNumber(value);
+    }
+    return String(value);
+  }
+
   function reportNumber(value, unit) {
     return value === null || value === undefined
       ? "N/A"
@@ -1744,6 +1785,21 @@
             reportMoney(bid.submittedTotal), reportMoney(bid.reconstructedOriginalTotal),
             reportMoney(bid.matchedItemsSubtotal), reportMoney(bid.calculatedTotal), differences];
         }));
+      const editRows = [];
+      project.bids.forEach(function (bid) {
+        (bid.editHistory || []).forEach(function (entry) {
+          editRows.push([bid.bidder, bid.imported ? "Edited after import" : "Edited",
+            String(entry.at || "").replace("T", " ").slice(0, 16) + (entry.at ? " UTC" : ""),
+            entry.field, formatEditValue(entry.field, entry.from),
+            formatEditValue(entry.field, entry.to) + (entry.clearedAmount !== undefined && entry.clearedAmount !== null
+              ? " (contractor amount " + formatMoney(entry.clearedAmount) + " cleared)" : ""),
+            entry.reason]);
+        });
+      });
+      if (editRows.length) {
+        reportText(importSection, "Bid edits (original values are kept in the project file):", "report-subheading");
+        reportTable(importSection, ["Bidder", "Label", "Edited (UTC)", "Field", "From", "To", "Reason"], editRows);
+      }
       if (state.importResults.length) reportTable(importSection,
         ["File", "Bidder", "Source Template ID/revision", "Result", "Outdated review", "Problems"],
         state.importResults.map(function (importResult) {
@@ -2055,6 +2111,7 @@
 
   function renderBids() {
     const container = document.getElementById("bid-list");
+    if (!document.getElementById("bid-edit-panel").hidden) closeBidEditor();
     container.replaceChildren();
     const bids = state.project.bids || [];
     if (!bids.length) {
@@ -2065,7 +2122,7 @@
     table.className = "editor-table bid-list-table";
     const head = document.createElement("thead");
     const header = document.createElement("tr");
-    ["Bidder", "Source", "Status", "Submitted Total ($)", "Review"].forEach(function (label) {
+    ["Bidder", "Source", "Status", "Submitted Total ($)", "Actions"].forEach(function (label) {
       header.appendChild(makeCell(document, label, "th"));
     });
     head.appendChild(header);
@@ -2074,11 +2131,20 @@
       const row = document.createElement("tr");
       row.appendChild(makeCell(document, bid.bidder || "Name required"));
       row.appendChild(makeCell(document, bid.sourceFileName || (bid.entryType === "typed" ? "Typed entry" : "Project file")));
-      const statusText = bid.outdated
+      const statusText = (bid.outdated
         ? "Outdated — " + (bid.outdatedReviewStatus || "review pending")
         : (bid.importStatus || (bid.entryType === "typed" ? "Typed" : "Current")) +
-          (bid.incomplete ? " — Incomplete" : "");
-      row.appendChild(makeCell(document, statusText));
+          (bid.incomplete ? " — Incomplete" : ""));
+      const statusCell = makeCell(document, statusText);
+      if (bid.edited) {
+        const editCount = (bid.editHistory || []).length;
+        const badge = document.createElement("span");
+        badge.className = "edited-badge";
+        badge.textContent = bid.imported ? "Edited after import" : "Edited";
+        badge.title = editCount + (editCount === 1 ? " change" : " changes") + " recorded. The original values are kept.";
+        statusCell.append(" ", badge, " (" + editCount + (editCount === 1 ? " change)" : " changes)"));
+      }
+      row.appendChild(statusCell);
       row.appendChild(makeCell(document, formatMoney(bid.submittedTotal)));
       const action = document.createElement("td");
       if (bid.outdated && !bid.outdatedIncluded) {
@@ -2095,6 +2161,30 @@
         button.dataset.excludeOutdated = String(index);
         button.textContent = "Keep excluded";
         action.appendChild(button);
+      }
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "button button-secondary";
+      edit.dataset.editBid = String(index);
+      edit.textContent = "Edit";
+      edit.setAttribute("aria-label", "Edit the bid from " + (bid.bidder || "this bidder"));
+      if (bid.outdated) {
+        edit.disabled = true;
+        edit.title = "This bid uses an older sheet revision. Remove it and enter a current bid instead.";
+      }
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button-danger";
+      remove.dataset.removeBid = String(index);
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", "Remove the bid from " + (bid.bidder || "this bidder"));
+      action.classList.add("bid-actions");
+      action.append(edit, remove);
+      if (bid.outdated) {
+        const note = document.createElement("p");
+        note.className = "field-help";
+        note.textContent = "Older sheet revision: this bid can be removed but not edited.";
+        action.appendChild(note);
       }
       row.appendChild(action);
       body.appendChild(row);
@@ -2131,6 +2221,209 @@
     container.appendChild(table);
   }
 
+  function setBidListStatus(message, stateName) {
+    const status = document.getElementById("bid-list-status");
+    status.textContent = message;
+    status.className = "status-message" + (stateName ? " status-" + stateName : "");
+  }
+
+  function closeBidEditor(focusIndex) {
+    const panel = document.getElementById("bid-edit-panel");
+    panel.hidden = true;
+    panel.replaceChildren();
+    delete panel.dataset.index;
+    if (focusIndex !== undefined) {
+      const button = document.querySelector('[data-edit-bid="' + focusIndex + '"]');
+      if (button) button.focus();
+    }
+  }
+
+  function editorField(parent, labelText, input) {
+    const label = document.createElement("label");
+    label.append(labelText, input);
+    parent.appendChild(label);
+    return input;
+  }
+
+  function editorInput(type, value, attributes) {
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value === null || value === undefined ? "" : String(value);
+    Object.keys(attributes || {}).forEach(function (key) { input.setAttribute(key, attributes[key]); });
+    return input;
+  }
+
+  function openBidEditor(index) {
+    const bid = state.project.bids[index];
+    const revision = global.BidWise.sheet.currentRevision(state.project);
+    const panel = document.getElementById("bid-edit-panel");
+    if (!bid) return;
+    if (bid.outdated) {
+      setBidListStatus("This bid uses an older sheet revision. Remove it and enter a current bid instead.", "warning");
+      return;
+    }
+    if (!revision) {
+      setBidListStatus("Save a valid sheet revision before editing bids.", "error");
+      return;
+    }
+    panel.replaceChildren();
+    panel.dataset.index = String(index);
+    const heading = document.createElement("h4");
+    heading.id = "bid-edit-heading";
+    heading.textContent = "Edit the bid from " + bid.bidder;
+    heading.tabIndex = -1;
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-labelledby", "bid-edit-heading");
+    const help = document.createElement("p");
+    help.className = "field-help";
+    help.textContent = (bid.imported ? "This bid was imported from " + (bid.sourceFileName || "a file") + ". " : "") +
+      "The original values are kept, each change is listed in the report, and the bid is labeled " +
+      (bid.imported ? "“Edited after import”." : "“Edited”.") + " Leave a price blank to mark it missing.";
+    panel.append(heading, help);
+
+    const grid = document.createElement("div");
+    grid.className = "form-grid";
+    const fields = {
+      bidder: editorField(grid, "Bidder name (1–100 characters)", editorInput("text", bid.bidder, { maxlength: "100", required: "" })),
+      bidderDate: editorField(grid, "Bid date (YYYY-MM-DD)", editorInput("text", bid.bidderDate, { placeholder: "YYYY-MM-DD" })),
+      scheduleDays: editorField(grid, "Proposed duration (calendar days)", editorInput("number", bid.scheduleDays, { min: "0", max: "3650", step: "1" })),
+      submittedTotal: editorField(grid, "Submitted total ($)", editorInput("number", bid.submittedTotal, { min: "0", step: "any" }))
+    };
+    panel.appendChild(grid);
+
+    function priceTable(title, rows, values, group) {
+      if (!rows.length) return [];
+      const subheading = document.createElement("h5");
+      subheading.textContent = title;
+      const wrapper = document.createElement("div");
+      wrapper.className = "table-scroll";
+      const table = document.createElement("table");
+      table.className = "editor-table";
+      const head = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      ["Item", "Quantity", "Unit Price ($ per unit)"].forEach(function (label) { headRow.appendChild(makeCell(document, label, "th")); });
+      head.appendChild(headRow);
+      const body = document.createElement("tbody");
+      const inputs = rows.map(function (item, rowIndex) {
+        const row = document.createElement("tr");
+        row.appendChild(makeCell(document, item.number + " — " + item.description));
+        row.appendChild(makeCell(document, item.quantity + " " + item.unit));
+        const cell = document.createElement("td");
+        const input = editorInput("number", values[rowIndex], {
+          min: "0", step: "any", "aria-label": group + " " + item.number + " unit price in dollars per " + item.unit
+        });
+        cell.appendChild(input);
+        row.appendChild(cell);
+        body.appendChild(row);
+        return input;
+      });
+      table.append(head, body);
+      wrapper.appendChild(table);
+      panel.append(subheading, wrapper);
+      return inputs;
+    }
+    const priceInputs = priceTable("Base bid prices", revision.items, bid.prices || [], "Item");
+    const alternateInputs = priceTable("Alternate prices", revision.alternates, bid.alternatePrices || [], "Alternate");
+    const checklistInputs = revision.checklist.map(function (key, rowIndex) {
+      const select = document.createElement("select");
+      [["", "No answer"], ["Yes", "Yes"], ["No", "No"]].forEach(function (choice) {
+        const option = document.createElement("option");
+        option.value = choice[0];
+        option.textContent = choice[1];
+        select.appendChild(option);
+      });
+      select.value = (bid.checklist || [])[rowIndex] || "";
+      return { key: key, select: select };
+    });
+    if (checklistInputs.length) {
+      const subheading = document.createElement("h5");
+      subheading.textContent = "Checklist responses";
+      const checklistGrid = document.createElement("div");
+      checklistGrid.className = "form-grid";
+      checklistInputs.forEach(function (entry) { editorField(checklistGrid, entry.key, entry.select); });
+      panel.append(subheading, checklistGrid);
+    }
+    const reasonLabel = document.createElement("label");
+    reasonLabel.className = "form-span";
+    const reason = document.createElement("textarea");
+    reason.rows = 2;
+    reason.maxLength = 500;
+    reason.required = true;
+    reason.id = "bid-edit-reason";
+    reasonLabel.append("Reason for edit (required, 1–500 characters)", reason);
+    panel.appendChild(reasonLabel);
+    const status = document.createElement("p");
+    status.className = "status-message";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    const actions = document.createElement("div");
+    actions.className = "designer-actions";
+    const buttons = document.createElement("div");
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "button button-primary";
+    save.textContent = "Save edit";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "button button-secondary";
+    cancel.textContent = "Cancel";
+    buttons.append(save, cancel);
+    actions.appendChild(buttons);
+    panel.append(status, actions);
+
+    cancel.addEventListener("click", function () { closeBidEditor(index); });
+    save.addEventListener("click", function () {
+      try {
+        const outcome = global.BidWise.sheet.updateBid(state.project, index, {
+          bidder: fields.bidder.value,
+          bidderDate: fields.bidderDate.value,
+          scheduleDays: fields.scheduleDays.value,
+          submittedTotal: fields.submittedTotal.value,
+          prices: priceInputs.map(function (input) { return input.value; }),
+          alternatePrices: alternateInputs.map(function (input) { return input.value; }),
+          checklist: checklistInputs.map(function (entry) { return entry.select.value; })
+        }, reason.value, new Date());
+        closeBidEditor();
+        markProjectChanged();
+        renderBids();
+        setBidListStatus("Saved " + outcome.changes.length + (outcome.changes.length === 1 ? " change" : " changes") +
+          " to the bid from " + outcome.bid.bidder + ". The original values are kept.", "success");
+        const button = document.querySelector('[data-edit-bid="' + index + '"]');
+        if (button) button.focus();
+      } catch (error) {
+        status.textContent = "Could not save the edit: " + error.message;
+        status.className = "status-message status-error";
+      }
+    });
+    panel.hidden = false;
+    heading.focus();
+  }
+
+  function removeBidAt(index) {
+    const bid = state.project.bids[index];
+    if (!bid) return;
+    const sheetApi = global.BidWise.sheet;
+    const awarded = sheetApi.isAwardedBid(state.project, bid);
+    const message = "Remove the bid from " + (bid.bidder || "this bidder") + "? This cannot be undone." +
+      (awarded ? "\n\nThis bid is awarded. Removing it also clears the award, award date, award reason and change order." : "");
+    if (!global.confirm(message)) {
+      setBidListStatus("The bid from " + (bid.bidder || "this bidder") + " was not removed.", "");
+      return;
+    }
+    try {
+      const outcome = sheetApi.removeBid(state.project, index);
+      closeBidEditor();
+      markProjectChanged();
+      renderBids();
+      setBidListStatus("Removed the bid from " + (outcome.removed.bidder || "this bidder") + "." +
+        (outcome.clearedAward ? " The award" + (outcome.clearedChangeOrder ? " and change order were" : " was") + " cleared." : ""),
+        outcome.clearedAward ? "warning" : "success");
+      document.getElementById("stored-bids-heading").focus();
+    } catch (error) {
+      setBidListStatus("Could not remove the bid: " + error.message, "error");
+    }
+  }
+
   function renderImportResults() {
     const container = document.getElementById("import-results");
     container.replaceChildren();
@@ -2152,7 +2445,9 @@
         const list = document.createElement("ul");
         result.problems.forEach(function (entry) {
           const item = document.createElement("li");
-          const location = entry.row ? "Row " + entry.row + ", " : "";
+          const location = entry.cell
+            ? "Cell " + entry.cell + " (worksheet row " + entry.row + "), "
+            : entry.row ? "Row " + entry.row + ", " : "";
           const column = entry.column ? entry.column + ": " : "";
           item.textContent = location + column + entry.message +
             (entry.expected !== null && entry.expected !== undefined
@@ -2263,12 +2558,18 @@
   async function importSelectedFile(file) {
     try {
       const bytes = await file.arrayBuffer();
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      const result = global.BidWise.sheet.importBidCsv(state.project, text, file.name, bytes);
+      const isExcel = /\.xlsx$/i.test(file.name) || global.BidWise.xlsx.looksLikeZip(new Uint8Array(bytes));
+      let result;
+      if (isExcel) {
+        result = await global.BidWise.sheet.importBidXlsx(state.project, new Uint8Array(bytes), file.name);
+      } else {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        result = global.BidWise.sheet.importBidCsv(state.project, text, file.name, bytes);
+      }
       state.importResults.push(result);
       renderImportResults();
       if (result.status === "Rejected") {
-        setImportStatus("CSV rejected. Review the file, row and column details below.", "error");
+        setImportStatus((isExcel ? "Excel sheet" : "CSV") + " rejected. Review the file, cell, row and column details below.", "error");
       } else if (!result.bid.bidder.trim()) {
         showBidderNamePanel(result);
         setImportStatus("Enter the bidder name before adding this flagged bid.", "warning");
@@ -2287,7 +2588,7 @@
         fileName: file.name,
         bid: null,
         duplicates: [],
-        problems: [{ field: "CSV", message: error.message, fix: "Save the contractor file as UTF-8 CSV and try again." }]
+        problems: [{ field: "File", message: error.message, fix: "Save the contractor file as Excel Workbook (.xlsx) or UTF-8 CSV and try again." }]
       };
       state.importResults.push(result);
       renderImportResults();
@@ -2579,6 +2880,16 @@
     }
   });
   document.getElementById("bid-list").addEventListener("click", function (event) {
+    const editButton = event.target.closest("[data-edit-bid]");
+    const removeButton = event.target.closest("[data-remove-bid]");
+    if (editButton) {
+      openBidEditor(Number(editButton.dataset.editBid));
+      return;
+    }
+    if (removeButton) {
+      removeBidAt(Number(removeButton.dataset.removeBid));
+      return;
+    }
     const includeButton = event.target.closest("[data-include-outdated]");
     const excludeButton = event.target.closest("[data-exclude-outdated]");
     const button = includeButton || excludeButton;
@@ -2602,6 +2913,10 @@
     setImportStatus("Current sheet revision saved. Returned bids can now be entered.", "success");
   });
   document.addEventListener("bidwise:project-change", markProjectChanged);
+  document.addEventListener("bidwise:theme-change", function () {
+    if (["compare", "adjust", "scores"].includes(state.activeTab)) renderAnalysis();
+    if (state.activeTab === "report") renderReport();
+  });
   document.getElementById("save-project").addEventListener("click", saveProjectFile);
   document.getElementById("open-project").addEventListener("click", function () {
     document.getElementById("project-file").click();
@@ -2629,6 +2944,7 @@
   updateWorkspaceControls();
   renderTypedRows();
   renderBids();
+  if (global.BidWise.help) global.BidWise.help.mount(document, global);
 
   global.BidWise = global.BidWise || {};
   global.BidWise.state = state;

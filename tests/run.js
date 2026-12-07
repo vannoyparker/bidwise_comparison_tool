@@ -1,15 +1,19 @@
 "use strict";
 
 const calc = require("../js/calc.js");
+const xlsx = require("../js/xlsx.js");
 const sheet = require("../js/sheet.js");
 const storage = require("../js/storage.js");
 const exportsApi = require("../js/exports.js");
+const help = require("../js/help.js");
 const cases = require("./cases.js");
 
-function validateRegistry() {
+const CASE_COUNT = 32;
+
+async function validateRegistry() {
   const errors = [];
   const failures = [];
-  const expectedIds = Array.from({ length: 27 }, function (_, index) {
+  const expectedIds = Array.from({ length: CASE_COUNT }, function (_, index) {
     return index + 1;
   });
   const actualIds = cases.map(function (testCase) {
@@ -17,10 +21,10 @@ function validateRegistry() {
   });
 
   if (JSON.stringify(actualIds) !== JSON.stringify(expectedIds)) {
-    errors.push("Expected exactly validation case IDs 1 through 27 in order.");
+    errors.push("Expected exactly validation case IDs 1 through " + CASE_COUNT + " in order.");
   }
 
-  cases.forEach(function (testCase) {
+  for (const testCase of cases) {
     if (!testCase.title || !testCase.requirement) {
       errors.push("Case " + testCase.id + " must have a title and requirement.");
     }
@@ -32,26 +36,28 @@ function validateRegistry() {
     }
     if (typeof testCase.test === "function") {
       try {
-        testCase.test(calc, sheet, storage, exportsApi);
+        // Some cases (the .xlsx ones) are async, so wait for each result.
+        await testCase.test(calc, sheet, storage, exportsApi, xlsx, help);
       } catch (error) {
         failures.push("Case " + testCase.id + " (" + testCase.title + "): " + error.message);
       }
     }
-  });
+  }
 
   return { errors: errors, failures: failures };
 }
 
-const result = validateRegistry();
-if (result.errors.length || result.failures.length) {
-  console.error("Validation cases: FAIL");
-  result.errors.concat(result.failures).forEach(function (error) {
-    console.error("- " + error);
-  });
-  process.exitCode = 1;
-} else {
-  const executableCount = cases.filter(function (testCase) { return typeof testCase.test === "function"; }).length;
-  console.log("Validation cases: PASS — " + executableCount + " executable cases passed.");
-  console.log((cases.length - executableCount) + " additional cases remain pending; all " +
-    cases.length + " independent-verification statuses remain pending.");
-}
+validateRegistry().then(function (result) {
+  if (result.errors.length || result.failures.length) {
+    console.error("Validation cases: FAIL");
+    result.errors.concat(result.failures).forEach(function (error) {
+      console.error("- " + error);
+    });
+    process.exitCode = 1;
+  } else {
+    const executableCount = cases.filter(function (testCase) { return typeof testCase.test === "function"; }).length;
+    console.log("Validation cases: PASS — " + executableCount + " executable cases passed.");
+    console.log((cases.length - executableCount) + " additional cases remain pending; all " +
+      cases.length + " independent-verification statuses remain pending.");
+  }
+});

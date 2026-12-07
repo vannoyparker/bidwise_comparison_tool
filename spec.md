@@ -262,7 +262,8 @@ Every problem lists the file, row, column, what's wrong and how to fix it. Typed
   - Each changed field is recorded in the bid's edit history with the date and time, field, old value, new value and reason.
   - The bid is labeled **Edited after import** (imported bids) or **Edited** (typed bids). Completeness, incomplete status, math errors, flags, ranks and scores are recalculated.
   - The repeated-import fingerprint keeps the original file's value.
-  - An outdated bid that hasn't been reviewed can't be edited, because its prices belong to an older revision. The app says: "Review this outdated bid first, or remove it and enter a current bid."
+  - An outdated bid (reviewed or not) can't be edited, because its prices belong to an older sheet revision and are matched item by item. The app says: "This bid uses an older sheet revision. Remove it and enter a current bid instead."
+  - When a unit price changes, the contractor's own Amount ($) for that line is cleared (it no longer matches) and noted in the same history entry.
 - **Remove:**
   - The confirmation names the bidder.
   - If the bid is awarded, the confirmation also says that removing it clears the award, award date, award reason and change order. Confirming removes the bid and clears all of those.
@@ -398,7 +399,7 @@ Every displayed number carries an appropriate unit or label: dollars, percentage
 #### Bids in this project *(Bid Entry)*
 - One row per bid: Bidder | Source | Status | Submitted Total ($) | Actions.
 - Status shows Accepted, Flagged, Typed, Outdated or Incomplete, plus **Edited after import** or **Edited** with the number of changes.
-- Actions: **Edit** and **Remove** on every bid (Edit is disabled for unreviewed outdated bids), plus the outdated review buttons where they apply.
+- Actions: **Edit** and **Remove** on every bid (Edit is disabled for outdated bids), plus the outdated review buttons where they apply.
 
 #### Bid comparison table *(Compare)*
 - **One row per current item:** Item No., Description, Unit, Quantity, estimate unit price and amount, then each eligible bidder's Item Match Status, Unit Price, submitted Amount when supplied, calculated Amount and item flags. For an included outdated bid, only unchanged matched item prices appear; changed or unmatched historical prices remain excluded and current items without a match are missing prices.
@@ -731,7 +732,7 @@ Also check that blank prices are flagged, negative typed-in prices are rejected,
 ### Usability update (Step 9)
 
 28. **Removing an awarded bid:** using the sample data, award Alpha with a reason and price the case 4 change order, then remove Alpha. The confirmation says the award and change order will be cleared. After confirming, Alpha is gone, the award, award date, reason and change order are cleared, and Bravo ($128,100) and Charlie ($134,600) rank 1 and 2. Removing a bid that isn't awarded leaves any existing award unchanged. **Status: Not independently verified.**
-29. **Bid edit history:** import Charlie's sample sheet, then edit Excavation from $17.00/CY to $15.00/CY with the reason "Bidder confirmed typo." Charlie's calculated total becomes $132,600 and the bid shows **Edited after import**. The original $17.00/CY is kept in its original values, the edit history has one entry (field, $17.00, $15.00, reason, date and time), and the report and scores CSV (Edited = Yes) show the edit. Saving without a reason, or with a negative price, is refused. Editing an unreviewed outdated bid is blocked with the explanation in Processing. **Status: Not independently verified.**
+29. **Bid edit history:** import Charlie's sample sheet, then edit Excavation from $17.00/CY to $15.00/CY with the reason "Bidder confirmed typo." Charlie's calculated total becomes $132,600 and the bid shows **Edited after import**. The original $17.00/CY is kept in its original values, the edit history has one entry (field, $17.00, $15.00, reason, date and time), and the report and scores CSV (Edited = Yes) show the edit. Saving without a reason, or with a negative price, is refused. Editing an outdated bid is blocked with the explanation in Processing. **Status: Not independently verified.**
 30. **Excel round trip:** download the sample project's `.xlsx` sheet, fill in Alpha's sample prices, total and checklist in the yellow cells, save it as `.xlsx` with normal Excel compression, and import it. It is Accepted, and the totals and ranks match case 1. The same sheet saved as CSV gives the identical result. **Status: Not independently verified.**
 31. **Excel sheet integrity:** in the downloaded workbook, only the highlighted cells can be edited, and the Checklist responses offer Yes and No. An `.xlsx` with a changed quantity is rejected with the expected and received values, worksheet row and column letter. A non-`.xlsx` file renamed to `.xlsx` is rejected as not a valid workbook. **Status: Not independently verified.**
 32. **Settings persistence:** switch to Dark, turn off field tips and the first-visit walkthrough, then reload. All three settings are kept. Save and reopen a project file, load and clear the demo, and open another project: the settings don't change, and they never appear in a project file. Start walkthrough in Settings opens the tour at step 1 at any time. **Status: Not independently verified.**

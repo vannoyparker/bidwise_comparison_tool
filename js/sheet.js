@@ -388,7 +388,7 @@
       message: message,
       expected: expected,
       received: received,
-      fix: fix || "Correct this value and import the CSV again."
+      fix: fix || "Correct this value and import the bid sheet again."
     };
   }
 
@@ -416,7 +416,7 @@
       const expected = expectedRows[rowIndex];
       if (actual.length !== HEADER.length) {
         problems.push(problem(rowIndex + 1, null, "Layout",
-          "Every CSV record must have exactly eight columns.",
+          "Every bid sheet row must have exactly eight columns.",
           HEADER.length + " columns", actual.length + " columns"));
         return;
       }
@@ -629,13 +629,19 @@
     } catch (error) {
       return rejectImport(filename, [problem(null, null, "CSV", error.message, null, null)]);
     }
-    if (!rows.length) return rejectImport(filename, [problem(1, null, "CSV", "The file is empty.", null, null)]);
+    return importBidRows(project, rows, filename, sourceBytes ? new Uint8Array(sourceBytes) : utf8(text));
+  }
+
+  // Shared checks for every returned bid sheet, whether it arrived as CSV or .xlsx.
+  function importBidRows(project, rows, fileName, sourceBytes) {
+    const filename = String(fileName || "bid.csv");
+    if (!rows.length) return rejectImport(filename, [problem(1, null, "File", "The file is empty.", null, null)]);
     const header = rows[0];
     if (new Set(header).size !== header.length) {
-      return rejectImport(filename, [problem(1, null, "Header", "Duplicate CSV headers are not allowed.", HEADER.join(", "), header.join(", "))]);
+      return rejectImport(filename, [problem(1, null, "Header", "Duplicate column headers are not allowed.", HEADER.join(", "), header.join(", "))]);
     }
     if (header.length !== HEADER.length || header.some(function (cell, index) { return cell !== HEADER[index]; })) {
-      return rejectImport(filename, [problem(1, null, "Header", "The CSV columns do not match the required eight-column layout.", HEADER.join(", "), header.join(", "))]);
+      return rejectImport(filename, [problem(1, null, "Header", "The columns do not match the required eight-column layout.", HEADER.join(", "), header.join(", "))]);
     }
     const templateRow = rows.slice(1).find(function (row) { return row[0] === "TEMPLATE" && row[1] === "Template ID"; });
     const templateId = templateRow && templateRow[7];
@@ -717,7 +723,7 @@
       importStatus: "Accepted",
       sourceFileName: filename,
       sourceTemplateId: sourceRevision.templateId,
-      sourceContentHash: sha256(sourceBytes ? new Uint8Array(sourceBytes) : utf8(text)),
+      sourceContentHash: sha256(sourceBytes instanceof Uint8Array ? sourceBytes : new Uint8Array(sourceBytes || [])),
       revisionStatus: "current",
       outdated: false,
       outdatedReviewed: false,
@@ -838,6 +844,260 @@
     });
   }
 
+  // ---------- Highlighted Excel bid sheet ----------
+  function xlsxApi() {
+    if (root.BidWise && root.BidWise.xlsx) return root.BidWise.xlsx;
+    if (typeof require === "function") return require("./xlsx.js");
+    throw new Error("The Excel helper (js/xlsx.js) is not loaded.");
+  }
+
+  // Which cells a contractor fills in: "required" (yellow), "optional" (light yellow) or null (locked).
+  function inputCellKind(recordType, columnIndex) {
+    if (recordType === "ITEM" || recordType === "ALTERNATE") {
+      if (columnIndex === 5) return "required";
+      if (columnIndex === 6) return "optional";
+      return null;
+    }
+    if (["BIDDER", "TOTAL", "SCHEDULE", "CHECKLIST"].includes(recordType) && columnIndex === 7) return "required";
+    return null;
+  }
+
+  const BID_SHEET_NAME = "Bid Sheet";
+  const XLSX_COLUMN_WIDTHS = [14, 22, 42, 8, 11, 15, 13, 36];
+
+  function buildBidSheetWorkbook(revision) {
+    return xlsxApi().buildWorkbook(bidSheetWorkbookSpec(revision));
+  }
+
+  function bidSheetWorkbookSpec(revision) {
+    if (!revision || !revision.templateId) throw new Error("Save a valid template revision before exporting the sheet.");
+    const rows = csvRows(revision);
+    const checklistRefs = [];
+    const sheetRows = rows.map(function (row, rowIndex) {
+      if (rowIndex === 0) return row.map(function (value) { return { value: value, style: "header" }; });
+      if (row[0] === "CHECKLIST") checklistRefs.push("H" + (rowIndex + 1));
+      return row.map(function (value, columnIndex) {
+        const kind = inputCellKind(row[0], columnIndex);
+        return { value: String(value ?? ""), style: kind || "locked" };
+      });
+    });
+    const help = [
+      [{ value: "How to fill in this BidWise bid sheet", style: "title" }, { value: "" }],
+      [{ value: "" }, { value: "" }],
+      [{ value: "Yellow", style: "legendRequired" }, { value: "Required. Fill in your bidder name, bid date (YYYY-MM-DD), every unit price ($ per unit), Total Bid ($), schedule (calendar days) and each checklist answer (Yes or No)." }],
+      [{ value: "Light yellow", style: "legendOptional" }, { value: "Optional. Amount ($) = Quantity × Unit Price. BidWise recalculates it and only shows yours for comparison." }],
+      [{ value: "Gray", style: "legendLocked" }, { value: "Locked. Set by the owner. Do not change, add or delete rows or columns, or the bid sheet will be rejected." }],
+      [{ value: "" }, { value: "" }],
+      [{ value: "Prices", style: "header" }, { value: "Enter dollars only, such as 17 or 1,250.50. Do not enter negative numbers." }],
+      [{ value: "Returning", style: "header" }, { value: "Save this file as Excel Workbook (.xlsx) or CSV, keep the file name, and email it back to the owner by the bid due date." }],
+      [{ value: "Template ID", style: "header" }, { value: revision.templateId }],
+      [{ value: "Bid due date", style: "header" }, { value: revision.bidDueDate }]
+    ];
+    return {
+      sheets: [
+        {
+          name: BID_SHEET_NAME,
+          rows: sheetRows,
+          columnWidths: XLSX_COLUMN_WIDTHS,
+          freezeRows: 1,
+          protect: true,
+          selected: true,
+          listValidations: checklistRefs.length ? [{
+            ref: checklistRefs.join(" "),
+            values: ["Yes", "No"],
+            errorTitle: "Yes or No",
+            error: "Checklist answers must be Yes or No."
+          }] : []
+        },
+        { name: "How to fill in", rows: help, columnWidths: [16, 110], protect: true }
+      ]
+    };
+  }
+
+  function columnIndexForProblem(column) {
+    if (column === null || column === undefined) return -1;
+    const exact = HEADER.indexOf(column);
+    if (exact >= 0) return exact;
+    const text = String(column);
+    if (text.startsWith("Response")) return 7;
+    if (text.startsWith("Unit Price")) return 5;
+    if (text.startsWith("Amount")) return 6;
+    return -1;
+  }
+
+  function addWorksheetCells(result) {
+    const xlsx = xlsxApi();
+    (result.problems || []).forEach(function (item) {
+      const columnIndex = columnIndexForProblem(item.column);
+      if (item.row && columnIndex >= 0) {
+        item.cell = xlsx.columnLetter(columnIndex) + item.row;
+        item.column = HEADER[columnIndex] + " (column " + xlsx.columnLetter(columnIndex) + ")";
+      }
+      if (item.row) item.worksheetRow = item.row;
+    });
+    return result;
+  }
+
+  function normalizeWorksheetRows(rows) {
+    const normalized = rows.map(function (row) {
+      const cells = (row || []).map(function (cell) { return String(cell ?? ""); });
+      while (cells.length > HEADER.length && cells[cells.length - 1] === "") cells.pop();
+      while (cells.length < HEADER.length) cells.push("");
+      return cells;
+    });
+    while (normalized.length && normalized[normalized.length - 1].every(function (cell) { return cell === ""; })) normalized.pop();
+    return normalized;
+  }
+
+  async function importBidXlsx(project, bytes, fileName) {
+    const filename = String(fileName || "bid.xlsx");
+    const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    const xlsx = xlsxApi();
+    const notWorkbook = problem(null, null, "File",
+      "This file is not a valid .xlsx workbook.", "Excel Workbook (.xlsx) or CSV", filename,
+      "Open the bid sheet in Excel, save it as Excel Workbook (.xlsx) or CSV, and import it again.");
+    if (!xlsx.looksLikeZip(view)) return rejectImport(filename, [notWorkbook]);
+    let workbook;
+    try {
+      // Row 7, column H is the Bid date response; read an Excel date number there as YYYY-MM-DD.
+      workbook = await xlsx.readWorkbook(view, { sheetName: BID_SHEET_NAME, dateCells: ["7:7"] });
+    } catch (error) {
+      const missingSheet = /worksheet/.test(error.message);
+      return rejectImport(filename, [missingSheet
+        ? problem(null, null, "Worksheet", error.message, BID_SHEET_NAME, null,
+          "Use the BidWise bid sheet without renaming or deleting the \"" + BID_SHEET_NAME + "\" worksheet.")
+        : notWorkbook]);
+    }
+    return addWorksheetCells(importBidRows(project, normalizeWorksheetRows(workbook.rows), filename, view));
+  }
+
+  // ---------- Editing and removing bids ----------
+  function isAwardedBid(project, bid) {
+    return Boolean(bid && project.award && project.award.bidder && project.award.bidder === bid.bidder);
+  }
+
+  function removeBid(project, index) {
+    const bids = project.bids || [];
+    const bid = bids[index];
+    if (!bid) throw new RangeError("That bid is no longer in the list.");
+    const awarded = isAwardedBid(project, bid);
+    bids.splice(index, 1);
+    const clearedChangeOrder = awarded && Boolean(project.changeOrder);
+    if (awarded) {
+      project.award = null;
+      project.changeOrder = null;
+    }
+    return { removed: bid, clearedAward: awarded, clearedChangeOrder: clearedChangeOrder };
+  }
+
+  const EDIT_REASON_MAX = 500;
+
+  function editableSnapshot(bid) {
+    return JSON.parse(JSON.stringify({
+      bidder: bid.bidder ?? "",
+      bidderDate: bid.bidderDate ?? "",
+      prices: bid.prices || [],
+      amounts: bid.amounts || [],
+      alternatePrices: bid.alternatePrices || [],
+      alternateAmounts: bid.alternateAmounts || [],
+      submittedTotal: bid.submittedTotal ?? null,
+      scheduleDays: bid.scheduleDays ?? null,
+      checklist: bid.checklist || []
+    }));
+  }
+
+  function updateBid(project, index, input, reason, now) {
+    const bid = (project.bids || [])[index];
+    if (!bid) throw new RangeError("That bid is no longer in the list.");
+    if (bid.outdated) {
+      throw new Error("This bid uses an older sheet revision. Remove it and enter a current bid instead.");
+    }
+    const why = String(reason ?? "").trim();
+    if (!why) throw new TypeError("Enter a reason for the edit (1–500 characters).");
+    if (why.length > EDIT_REASON_MAX) throw new RangeError("The reason for the edit cannot exceed 500 characters.");
+    const revision = currentRevision(project);
+    const items = revision ? revision.items : (bid.prices || []).map(function (_, i) { return { number: String(i + 1), unit: "" }; });
+    const alternates = revision ? revision.alternates : (bid.alternatePrices || []).map(function (_, i) { return { number: String(i + 1), unit: "" }; });
+    const checklistKeys = revision ? revision.checklist : (bid.checklist || []).map(function (_, i) { return "Checklist " + (i + 1); });
+    const values = input || {};
+    const at = (now instanceof Date ? now : new Date()).toISOString();
+    const changes = [];
+    function note(field, from, to, extra) {
+      const same = (from ?? null) === (to ?? null);
+      if (!same) changes.push(Object.assign({ at: at, field: field, from: from ?? null, to: to ?? null, reason: why }, extra || {}));
+    }
+
+    const next = editableSnapshot(bid);
+    if (values.bidder !== undefined) {
+      const bidder = String(values.bidder).trim();
+      if (!bidder || bidder.length > 100) throw new TypeError("Bidder name must be 1–100 characters.");
+      next.bidder = bidder;
+    }
+    if (values.bidderDate !== undefined) next.bidderDate = String(values.bidderDate ?? "").trim();
+    if (values.prices !== undefined) {
+      items.forEach(function (item, i) {
+        if (values.prices[i] === undefined) return;
+        next.prices[i] = manualAmount(values.prices[i], "Item " + item.number + " unit price");
+      });
+    }
+    if (values.alternatePrices !== undefined) {
+      alternates.forEach(function (item, i) {
+        if (values.alternatePrices[i] === undefined) return;
+        next.alternatePrices[i] = manualAmount(values.alternatePrices[i], "Alternate " + item.number + " unit price");
+      });
+    }
+    if (values.submittedTotal !== undefined) next.submittedTotal = manualAmount(values.submittedTotal, "Submitted total");
+    if (values.scheduleDays !== undefined) {
+      const days = values.scheduleDays === "" || values.scheduleDays === null ? null : Number(values.scheduleDays);
+      if (days !== null && (!Number.isInteger(days) || days < 0 || days > 3650)) {
+        throw new RangeError("Schedule must be a whole number from 0 to 3,650 days.");
+      }
+      next.scheduleDays = days;
+    }
+    if (values.checklist !== undefined) {
+      checklistKeys.forEach(function (_, i) {
+        if (values.checklist[i] === undefined) return;
+        const answer = String(values.checklist[i] ?? "");
+        if (answer && answer !== "Yes" && answer !== "No") throw new TypeError("Checklist answers must be Yes or No.");
+        next.checklist[i] = answer || null;
+      });
+    }
+
+    const before = editableSnapshot(bid);
+    note("Bidder name", before.bidder, next.bidder);
+    note("Bid date", before.bidderDate, next.bidderDate);
+    items.forEach(function (item, i) {
+      const unit = item.unit ? "/" + item.unit : "";
+      // A changed unit price makes the contractor's own Amount stale, so it is cleared and noted in the same entry.
+      const clearAmount = before.prices[i] !== next.prices[i] && next.amounts[i] !== null && next.amounts[i] !== undefined;
+      note("Item " + item.number + " unit price ($" + unit + ")", before.prices[i], next.prices[i],
+        clearAmount ? { clearedAmount: next.amounts[i] } : null);
+      if (clearAmount) next.amounts[i] = null;
+    });
+    alternates.forEach(function (item, i) {
+      const unit = item.unit ? "/" + item.unit : "";
+      const clearAmount = before.alternatePrices[i] !== next.alternatePrices[i] &&
+        next.alternateAmounts[i] !== null && next.alternateAmounts[i] !== undefined;
+      note("Alternate " + item.number + " unit price ($" + unit + ")", before.alternatePrices[i], next.alternatePrices[i],
+        clearAmount ? { clearedAmount: next.alternateAmounts[i] } : null);
+      if (clearAmount) next.alternateAmounts[i] = null;
+    });
+    note("Submitted total ($)", before.submittedTotal, next.submittedTotal);
+    note("Schedule (calendar days)", before.scheduleDays, next.scheduleDays);
+    checklistKeys.forEach(function (key, i) { note("Checklist: " + rowKey(key), before.checklist[i] ?? null, next.checklist[i] ?? null); });
+    if (!changes.length) throw new Error("No values changed. Change at least one value before saving the edit.");
+
+    if (!bid.originalValues) bid.originalValues = before;
+    const oldBidder = bid.bidder;
+    Object.assign(bid, next);
+    bid.edited = true;
+    bid.editedAt = at;
+    bid.editHistory = (bid.editHistory || []).concat(changes);
+    bid.incomplete = bid.prices.some(function (price) { return price === null || price === undefined; });
+    if (project.award && project.award.bidder === oldBidder && oldBidder !== bid.bidder) project.award.bidder = bid.bidder;
+    return { bid: bid, changes: changes };
+  }
+
   function createElement(document, name, text, className) {
     const element = document.createElement(name);
     if (text !== undefined) element.textContent = text;
@@ -857,6 +1117,19 @@
     heading.appendChild(createElement(document, "h3", revision.projectName));
     heading.appendChild(createElement(document, "p", "Due " + revision.bidDueDate + " · Template ID " + revision.templateId));
     container.appendChild(heading);
+    const legend = createElement(document, "ul", undefined, "sheet-legend");
+    legend.setAttribute("aria-label", "Sheet cell colors");
+    [
+      ["sheet-cell-required", "Yellow: contractor must fill in"],
+      ["sheet-cell-optional", "Light yellow: optional (Amount)"],
+      ["sheet-cell-locked", "Gray: set by the owner, locked"]
+    ].forEach(function (entry) {
+      const item = createElement(document, "li");
+      item.appendChild(createElement(document, "span", undefined, "sheet-swatch " + entry[0]));
+      item.appendChild(document.createTextNode(entry[1]));
+      legend.appendChild(item);
+    });
+    container.appendChild(legend);
     const table = createElement(document, "table", undefined, "data-table sheet-preview-table");
     table.setAttribute("aria-label", "Contractor request sheet preview");
     const head = createElement(document, "thead");
@@ -866,7 +1139,16 @@
     const body = createElement(document, "tbody");
     csvRows(revision).slice(1).forEach(function (row) {
       const tableRow = createElement(document, "tr");
-      row.forEach(function (cell) { tableRow.appendChild(createElement(document, "td", cell)); });
+      row.forEach(function (cell, columnIndex) {
+        const kind = inputCellKind(row[0], columnIndex);
+        const td = createElement(document, "td", cell, "sheet-cell-" + (kind || "locked"));
+        if (kind) {
+          td.dataset.input = kind;
+          const hint = createElement(document, "span", kind === "required" ? "Fill in" : "Optional", "sheet-cell-hint");
+          if (!cell) td.appendChild(hint);
+        }
+        tableRow.appendChild(td);
+      });
       body.appendChild(tableRow);
     });
     table.append(head, body);
@@ -942,6 +1224,7 @@
     const status = document.getElementById("designer-status");
     const templateId = document.getElementById("template-id");
     const download = document.getElementById("download-sheet");
+    const downloadXlsx = document.getElementById("download-sheet-xlsx");
     const print = document.getElementById("print-sheet-button");
     const addItem = document.getElementById("add-item");
     const addAlternate = document.getElementById("add-alternate");
@@ -984,6 +1267,7 @@
       const revision = currentRevision(project);
       templateId.textContent = revision ? revision.templateId : "Not issued";
       download.disabled = !revision;
+      if (downloadXlsx) downloadXlsx.disabled = !revision;
       print.disabled = !revision;
       renderPreview(preview, revision);
       const errors = validation.errors;
@@ -1072,22 +1356,37 @@
         status.className = "status-message status-error";
       }
     });
+    function saveBlob(blob, extension) {
+      const revision = currentRevision(project);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = shortName(revision.projectName).toLowerCase() + "-rfb-" + revision.templateId + extension;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
     download.addEventListener("click", function () {
       try {
-        const revision = currentRevision(project);
-        const csv = buildCsv(revision);
-        const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = shortName(revision.projectName).toLowerCase() + "-rfb-" + revision.templateId + ".csv";
-        anchor.click();
-        URL.revokeObjectURL(url);
+        const csv = buildCsv(currentRevision(project));
+        saveBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), ".csv");
       } catch (error) {
         status.textContent = "Could not export sheet: " + error.message;
         status.className = "status-message status-error";
       }
     });
+    if (downloadXlsx) {
+      downloadXlsx.addEventListener("click", function () {
+        try {
+          const bytes = buildBidSheetWorkbook(currentRevision(project));
+          saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), ".xlsx");
+        } catch (error) {
+          status.textContent = "Could not export Excel sheet: " + error.message;
+          status.className = "status-message status-error";
+        }
+      });
+    }
     print.addEventListener("click", function () { document.defaultView.print(); });
     loadProjectIntoForm();
     return { load: loadProjectIntoForm, sync: syncProject };
@@ -1101,6 +1400,14 @@
     currentRevision: currentRevision,
     findDuplicateBids: findDuplicateBids,
     importBidCsv: importBidCsv,
+    importBidRows: importBidRows,
+    importBidXlsx: importBidXlsx,
+    inputCellKind: inputCellKind,
+    buildBidSheetWorkbook: buildBidSheetWorkbook,
+    bidSheetWorkbookSpec: bidSheetWorkbookSpec,
+    removeBid: removeBid,
+    updateBid: updateBid,
+    isAwardedBid: isAwardedBid,
     mountDesigner: mountDesigner,
     parseCsv: parseCsv,
     resolveDuplicateImport: resolveDuplicateImport,

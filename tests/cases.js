@@ -761,7 +761,225 @@
       assert(next.revisionDate === "20260316" && next.templateId !== first.templateId &&
         first.items[0].description === "Mobilization" && project.templateRevisions.length === 2,
       "Immutable changes must create a new UTC-dated revision without changing the prior snapshot.");
+    },
+    28: function (calc, sheet) {
+      const project = sampleProject();
+      project.award = { bidder: "Alpha", date: "2026-03-20", reason: "Lowest complete bid" };
+      project.changeOrder = { quantityChanges: [{ itemNumber: "2", quantityChange: 200 }], markupPercent: 15 };
+      const keep = sampleProject();
+      keep.award = { bidder: "Alpha", date: "2026-03-20", reason: "Lowest complete bid" };
+      const other = sheet.removeBid(keep, 2);
+      assert(!other.clearedAward && keep.award && keep.award.bidder === "Alpha",
+        "Removing a bid that is not awarded must leave the award in place.");
+      assert(sheet.isAwardedBid(project, project.bids[0]), "Alpha should be recognized as the awarded bid before removal.");
+      const outcome = sheet.removeBid(project, 0);
+      assert(outcome.removed.bidder === "Alpha" && outcome.clearedAward && outcome.clearedChangeOrder,
+        "Removing the awarded bid must report that the award and change order were cleared.");
+      assert(project.award === null && project.changeOrder === null,
+        "Removing the awarded bid must clear the award, award date, reason and change order.");
+      const result = calc.calculateProject(project);
+      assert(result.rankings.map(function (bid) { return bid.bidder + ":" + bid.total + ":" + bid.rank; }).join(",") ===
+        "Bravo:128100:1,Charlie:134600:2",
+      "After removing Alpha, Bravo ($128,100) should rank 1 and Charlie ($134,600) rank 2.");
+    },
+    29: function (calc, sheet, storage, exportsApi) {
+      const sample = sampleProject();
+      const project = bidTemplateProject(sample.items);
+      project.project.name = "Sample Road Project";
+      project.items.forEach(function (item, index) { item.estimateUnitPrice = sample.items[index].estimateUnitPrice; });
+      sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
+      sample.bids.forEach(function (bid) {
+        const imported = sheet.importBidCsv(project,
+          filledBidCsv(sheet, project, bid.bidder, bid.prices, bid.submittedTotal), bid.bidder + ".csv");
+        sheet.resolveDuplicateImport(project, imported.bid);
+      });
+      const index = project.bids.findIndex(function (bid) { return bid.bidder === "Charlie"; });
+      [["15", ""], ["15", "   "], ["-15", "Bidder confirmed typo."]].forEach(function (attempt) {
+        let refused = false;
+        try {
+          sheet.updateBid(project, index, { prices: [undefined, attempt[0]] }, attempt[1]);
+        } catch (error) {
+          refused = true;
+        }
+        assert(refused, "An edit without a reason or with a negative price must be refused.");
+      });
+      assert(!project.bids[index].edited && project.bids[index].prices[1] === 17,
+        "A refused edit must not change the bid.");
+      let longReason = false;
+      try {
+        sheet.updateBid(project, index, { prices: [undefined, "15"] }, "x".repeat(501));
+      } catch (error) {
+        longReason = true;
+      }
+      assert(longReason, "A reason longer than 500 characters must be refused.");
+      const outcome = sheet.updateBid(project, index, { prices: [undefined, "15"] }, "Bidder confirmed typo.",
+        new Date("2026-03-16T12:00:00Z"));
+      const charlie = project.bids[index];
+      assert(outcome.changes.length === 1 && charlie.editHistory.length === 1,
+        "One price change must record exactly one history entry.");
+      const entry = charlie.editHistory[0];
+      assert(entry.from === 17 && entry.to === 15 && entry.reason === "Bidder confirmed typo." &&
+        /Item 2 unit price \(\$\/CY\)/.test(entry.field) && entry.at === "2026-03-16T12:00:00.000Z",
+      "The history entry must record the field, $17 → $15 per CY, the reason and the time.");
+      assert(charlie.edited && charlie.imported && charlie.originalValues.prices[1] === 17,
+        "The bid must be labeled edited after import and keep its original values.");
+      const result = calc.calculateProject(project);
+      const charlieResult = result.bids.find(function (bid) { return bid.bidder === "Charlie"; });
+      assert(charlieResult.calculatedTotal === 132600, "Charlie's calculated total should be $132,600 after the edit.");
+      const scores = exportsApi.scoresRows(project, result);
+      const editedColumn = scores[0].indexOf("Edited (Yes/No)");
+      assert(editedColumn >= 0 && scores.find(function (row) { return row[0] === "Charlie"; })[editedColumn] === "Yes" &&
+        scores.find(function (row) { return row[0] === "Bravo"; })[editedColumn] === "No",
+      "The scores CSV must show Edited Yes for Charlie and No for unedited bids.");
+      project.bids.push({ bidder: "Older", outdated: true, prices: [1, 1, 1, 1] });
+      let blocked = false;
+      try {
+        sheet.updateBid(project, project.bids.length - 1, { prices: [2] }, "Try to edit");
+      } catch (error) {
+        blocked = /older sheet revision/.test(error.message);
+      }
+      assert(blocked, "Editing a bid from an older sheet revision must be blocked.");
+    },
+    30: async function (calc, sheet, storage, exportsApi, xlsx) {
+      const sample = sampleProject();
+      const project = bidTemplateProject(sample.items);
+      project.project.name = "Sample Road Project";
+      project.items.forEach(function (item, index) { item.estimateUnitPrice = sample.items[index].estimateUnitPrice; });
+      const revision = sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
+      const blank = await xlsx.readWorkbook(sheet.buildBidSheetWorkbook(revision), { sheetName: "Bid Sheet" });
+      assert(JSON.stringify(blank.rows) === JSON.stringify(sheet.parseCsv(sheet.buildCsv(revision))),
+        "The Excel bid sheet must contain exactly the same rows and columns as the CSV sheet.");
+      assert(blank.sheetNames.join(",") === "Bid Sheet,How to fill in", "The workbook needs the Bid Sheet and How to fill in sheets.");
+      const bidDateSerial = (Date.UTC(2026, 2, 10) - Date.UTC(1899, 11, 30)) / 86400000;
+      const xlsxBids = [];
+      const csvBids = [];
+      for (const bid of sample.bids) {
+        const spec = sheet.bidSheetWorkbookSpec(revision);
+        let itemIndex = 0;
+        spec.sheets[0].rows.forEach(function (row) {
+          const type = row[0].value;
+          if (type === "BIDDER" && row[1].value === "Bidder name") row[7].value = bid.bidder;
+          if (type === "BIDDER" && row[1].value === "Bid date") row[7].value = bidDateSerial;
+          if (type === "ITEM") {
+            row[5].value = bid.prices[itemIndex];
+            row[6].value = Number(row[4].value) * bid.prices[itemIndex];
+            row[4].value = Number(row[4].value); // Excel may store a typed quantity as a number
+            itemIndex += 1;
+          }
+          if (type === "TOTAL") row[7].value = bid.submittedTotal;
+          if (type === "SCHEDULE") row[7].value = 10;
+          if (type === "CHECKLIST") row[7].value = "Yes";
+        });
+        // Save the way Excel does: shared strings and deflate compression.
+        const bytes = await xlsx.writeZipDeflated(xlsx.workbookFiles(spec, { sharedStrings: true }));
+        const result = await sheet.importBidXlsx(project, bytes, bid.bidder + ".xlsx");
+        assert(result.status === "Accepted" && result.bid, "A filled-in Excel bid sheet should be accepted (" +
+          bid.bidder + ": " + (result.problems || []).map(function (p) { return p.message; }).join(" ") + ").");
+        assert(result.bid.bidderDate === "2026-03-10", "An Excel date in the Bid date cell must read as 2026-03-10.");
+        xlsxBids.push(result.bid);
+        csvBids.push(sheet.importBidCsv(project,
+          filledBidCsv(sheet, project, bid.bidder, bid.prices, bid.submittedTotal), bid.bidder + ".csv").bid);
+      }
+      xlsxBids.forEach(function (bid, index) {
+        const csvBid = csvBids[index];
+        assert(JSON.stringify(bid.prices) === JSON.stringify(csvBid.prices) &&
+          JSON.stringify(bid.amounts) === JSON.stringify(csvBid.amounts) &&
+          bid.submittedTotal === csvBid.submittedTotal && bid.scheduleDays === csvBid.scheduleDays &&
+          JSON.stringify(bid.checklist) === JSON.stringify(csvBid.checklist) && bid.importStatus === csvBid.importStatus,
+        "Excel and CSV imports of the same bid must give the same result.");
+      });
+      const result = calc.calculateProject(Object.assign({}, project, { bids: xlsxBids }));
+      assert(result.rankings.map(function (bid) { return bid.total; }).join(",") === "127500,128100,134600",
+        "Imported Excel bids must match the case 1 totals and ranking.");
+    },
+    31: async function (calc, sheet, storage, exportsApi, xlsx) {
+      const project = bidTemplateProject([
+        { number: "1", description: "Mobilization", unit: "LS", quantity: 1 },
+        { number: "2", description: "Excavation", unit: "CY", quantity: 1000 }
+      ], [{ number: "1", description: "Signal upgrades", unit: "EA", quantity: 2 }]);
+      project.checklist = ["Bid bond", "Addenda acknowledged"];
+      const revision = sheet.createTemplateRevision(project, "2026-03-15T00:30:00Z");
+      const spec = sheet.bidSheetWorkbookSpec(revision);
+      const csvRowsList = sheet.parseCsv(sheet.buildCsv(revision));
+      spec.sheets[0].rows.forEach(function (row, rowIndex) {
+        row.forEach(function (cell, columnIndex) {
+          const kind = rowIndex === 0 ? null : sheet.inputCellKind(csvRowsList[rowIndex][0], columnIndex);
+          const expected = rowIndex === 0 ? "header" : kind || "locked";
+          assert(cell.style === expected, "Cell " + xlsx.columnLetter(columnIndex) + (rowIndex + 1) + " should be " + expected + ".");
+        });
+      });
+      const required = [];
+      spec.sheets[0].rows.forEach(function (row, rowIndex) {
+        row.forEach(function (cell, columnIndex) {
+          if (cell.style === "required") required.push(row[0].value + ":" + xlsx.columnLetter(columnIndex) + (rowIndex + 1));
+        });
+      });
+      assert(required.join(",") === "BIDDER:H6,BIDDER:H7,ITEM:F8,ITEM:F9,ALTERNATE:F10,TOTAL:H11,SCHEDULE:H12,CHECKLIST:H13,CHECKLIST:H14",
+        "Only bidder name, bid date, unit prices, total, schedule and checklist responses may be required input cells.");
+      const zip = await xlsx.readZip(sheet.buildBidSheetWorkbook(revision));
+      const styles = await zip.text("xl/styles.xml");
+      const xfs = (/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/.exec(styles)[1].match(/<xf\b[\s\S]*?(?:\/>|<\/xf>)/g));
+      assert(/locked="0"/.test(xfs[xlsx.styles.required]) && /locked="0"/.test(xfs[xlsx.styles.optional]) &&
+        !/locked="0"/.test(xfs[xlsx.styles.locked]) && !/locked="0"/.test(xfs[xlsx.styles.header]),
+      "Only the yellow input styles may be unlocked.");
+      const sheetXml = await zip.text("xl/worksheets/sheet1.xml");
+      assert(/<sheetProtection\b/.test(sheetXml) && !/password/.test(sheetXml), "The bid sheet must be protected without a password.");
+      assert(/<dataValidation\b[^>]*type="list"[^>]*sqref="H13 H14"[\s\S]*?"Yes,No"/.test(sheetXml),
+        "Checklist responses must have a Yes/No dropdown.");
+      assert(/state="frozen"/.test(sheetXml), "The header row must be frozen.");
+
+      const changed = sheet.bidSheetWorkbookSpec(revision);
+      changed.sheets[0].rows[8][4].value = "1200"; // Excavation quantity, cell E9
+      changed.sheets[0].rows[5][7].value = "Alpha";
+      const rejected = await sheet.importBidXlsx(project, xlsx.buildWorkbook(changed), "changed.xlsx");
+      const quantityProblem = (rejected.problems || []).find(function (item) { return item.cell === "E9"; });
+      assert(rejected.status === "Rejected" && quantityProblem && quantityProblem.expected === "1000" &&
+        quantityProblem.received === "1200" && quantityProblem.worksheetRow === 9 && /column E/.test(quantityProblem.column),
+      "A changed quantity must be rejected with the expected and received values, worksheet row 9 and column E.");
+      const csvBytes = new TextEncoder().encode(sheet.buildCsv(revision));
+      const renamed = await sheet.importBidXlsx(project, csvBytes, "renamed.xlsx");
+      assert(renamed.status === "Rejected" && /not a valid \.xlsx workbook/.test(renamed.problems[0].message),
+        "A file renamed to .xlsx that is not a workbook must be rejected.");
+    },
+    32: function (calc, sheet, storage, exportsApi, xlsx, help) {
+      function memoryStore() {
+        const data = {};
+        return {
+          getItem: function (key) { return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null; },
+          setItem: function (key, value) { data[key] = String(value); },
+          removeItem: function (key) { delete data[key]; },
+          keys: function () { return Object.keys(data); }
+        };
+      }
+      const store = memoryStore();
+      const defaults = help.load(store);
+      assert(defaults.theme === null && defaults.showFieldTips && defaults.showWalkthroughOnFirstVisit && !defaults.walkthroughSeen,
+        "First visit: follow the system theme, show tips and show the walkthrough.");
+      assert(help.resolveTheme(defaults, true) === "dark" && help.resolveTheme(defaults, false) === "light",
+        "With no saved theme the app must follow the computer's setting.");
+      help.save({ theme: "dark", showFieldTips: false, walkthroughSeen: true }, store);
+      const project = storage.createDemoProject();
+      storage.saveAutosave(project, store, "demo", new Date("2026-03-16T12:00:00Z"));
+      storage.saveAutosave(storage.createEmptyProject(), store, "real", new Date("2026-03-16T12:00:00Z"));
+      storage.clearAutosave(store, "demo");
+      storage.clearAutosave(store, "real");
+      const reloaded = help.load(store);
+      assert(reloaded.theme === "dark" && reloaded.showFieldTips === false && reloaded.walkthroughSeen === true,
+        "Settings must survive a reload and must not change when project or demo autosaves are saved or cleared.");
+      assert(store.keys().join(",") === help.SETTINGS_KEY, "Only the settings key should remain after the autosaves are cleared.");
+      const file = storage.serializeProject(project);
+      assert(!/bidwise-app-settings|showFieldTips|walkthrough|"theme"/.test(file), "Settings must never be written into project files.");
+      assert(help.resolveTheme(reloaded, false) === "dark", "A saved theme overrides the computer's setting.");
+      const tour = help.createWalkthroughController();
+      const first = tour.start();
+      assert(first.number === 1 && first.total === 9 && first.first && tour.back().number === 1,
+        "Start walkthrough must open at step 1 of 9.");
+      let step = first;
+      for (let count = 1; count < 9; count += 1) step = tour.next();
+      assert(step.number === 9 && step.last && step.tab === "settings" && tour.next() === null && !tour.isOpen(),
+        "The walkthrough must end on the Settings step and then close.");
     }
+
   };
 
   const cases = [
@@ -791,7 +1009,12 @@
     [24, "Flag threshold boundaries", "Flag only differences strictly greater than the selected threshold."],
     [25, "Complete best-value score", "Calculate complete weighted factors and keep scores in range."],
     [26, "Quantity precision boundaries", "Accept CY 1.25 but reject LS 1.5 and CY 1.234."],
-    [27, "Alternate inclusion", "Keep base and alternate totals distinct as alternates are included or excluded."]
+    [27, "Alternate inclusion", "Keep base and alternate totals distinct as alternates are included or excluded."],
+    [28, "Remove an awarded bid", "Removing the awarded bid clears the award and change order and re-ranks the remaining bids."],
+    [29, "Edit an imported bid", "Edits need a reason, keep the original values, record history and update totals and exports."],
+    [30, "Excel bid sheet round trip", "A filled-in .xlsx bid sheet is accepted and matches the CSV import and case 1 totals."],
+    [31, "Excel input cells and rejection", "Only highlighted cells are unlocked; changed layout and non-workbook files are rejected."],
+    [32, "Settings persistence", "Theme, tips and walkthrough settings persist separately from projects and the tour starts at step 1."]
   ].map(function (item) {
     return {
       id: item[0],

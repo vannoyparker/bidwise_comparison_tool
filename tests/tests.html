@@ -29,22 +29,25 @@
   </main>
   <script src="../js/storage.js"></script>
   <script src="../js/calc.js"></script>
+  <script src="../js/xlsx.js"></script>
   <script src="../js/sheet.js"></script>
   <script src="../js/exports.js"></script>
+  <script src="../js/help.js"></script>
   <script src="cases.js"></script>
   <script>
-    (function () {
+    (async function () {
       "use strict";
       var cases = window.BidWiseCases || [];
       var list = document.getElementById("case-list");
       var result = document.getElementById("result");
-      var registryValid = cases.length === 27 && cases.every(function (testCase, index) {
+      var registryValid = cases.length === 32 && cases.every(function (testCase, index) {
         return testCase.id === index + 1 && testCase.title && testCase.requirement && testCase.status === "pending";
       });
       var failures = [];
       var passed = 0;
 
-      cases.forEach(function (testCase) {
+      for (var caseIndex = 0; caseIndex < cases.length; caseIndex += 1) {
+        var testCase = cases[caseIndex];
         var item = document.createElement("li");
         var title = document.createElement("strong");
         var status = document.createElement("span");
@@ -53,7 +56,9 @@
         var caseFailed = false;
         if (typeof testCase.test === "function") {
           try {
-            testCase.test(window.BidWise.calc, window.BidWise.sheet, window.BidWise.storage, window.BidWise.exports);
+            // The .xlsx cases are async, so wait for each one.
+            await testCase.test(window.BidWise.calc, window.BidWise.sheet, window.BidWise.storage, window.BidWise.exports,
+              window.BidWise.xlsx, window.BidWise.help);
             casePassed = true;
             passed += 1;
           } catch (error) {
@@ -68,7 +73,7 @@
         description.textContent = testCase.requirement;
         item.append(title, status, description);
         list.appendChild(item);
-      });
+      }
 
       var valid = registryValid && failures.length === 0;
       result.classList.add(valid ? "pass" : "fail");

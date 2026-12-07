@@ -40,7 +40,7 @@
         name: "Sample Road Rehabilitation",
         location: "",
         bidDueDate: "2026-03-15",
-        instructions: "Return the completed sheet as a CSV file.",
+        instructions: "Fill in the yellow cells and return the sheet as Excel (.xlsx) or CSV.",
         currency: "USD",
         budget: 130000
       },

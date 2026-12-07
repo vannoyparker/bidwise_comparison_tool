@@ -9,8 +9,10 @@
   <script src="lib/chart.umd.min.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/calc.js"></script>
+  <script src="js/xlsx.js"></script>
   <script src="js/sheet.js"></script>
   <script src="js/exports.js"></script>
+  <script src="js/help.js"></script>
   <script defer src="js/app.js"></script>
 </head>
 <body>
@@ -56,15 +58,14 @@
       <button class="tab" id="tab-scores" type="button" role="tab" aria-selected="false" aria-controls="panel-scores" data-tab="scores" tabindex="-1">Scores</button>
       <button class="tab" id="tab-change-orders" type="button" role="tab" aria-selected="false" aria-controls="panel-change-orders" data-tab="change-orders" tabindex="-1">Change Orders</button>
       <button class="tab" id="tab-report" type="button" role="tab" aria-selected="false" aria-controls="panel-report" data-tab="report" tabindex="-1">Report</button>
+      <button class="tab" id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="panel-settings" data-tab="settings" tabindex="-1">Settings</button>
     </nav>
 
     <section class="workspace" id="panel-designer" role="tabpanel" aria-labelledby="tab-designer" data-panel="designer" tabindex="0">
-      <div class="stage-card">
-        <span class="stage-number" aria-hidden="true">3</span>
+      <div class="tab-intro">
         <div>
-          <p class="eyebrow">Build stage 3 of 8</p>
           <h2>Bid Sheet Designer</h2>
-          <p>Design the contractor-facing request sheet, save immutable revisions, and export a spreadsheet-safe CSV. Engineer estimates stay private.</p>
+          <p>Design the contractor-facing request sheet, save immutable revisions, and download a highlighted Excel sheet (or CSV) for contractors. Engineer estimates stay private.</p>
         </div>
       </div>
       <form class="designer-form" id="designer-form">
@@ -121,6 +122,7 @@
           <p>Current Template ID: <strong id="template-id">Not issued</strong></p>
           <div>
             <button class="button button-primary" id="save-revision" type="button">Save template revision</button>
+            <button class="button button-primary" id="download-sheet-xlsx" type="button" disabled>Download Excel sheet (.xlsx)</button>
             <button class="button button-secondary" id="download-sheet" type="button" disabled>Download CSV</button>
             <button class="button button-secondary" id="print-sheet-button" type="button" disabled>Print sheet</button>
           </div>
@@ -133,11 +135,13 @@
     </section>
 
     <section class="workspace" id="panel-entry" role="tabpanel" aria-labelledby="tab-entry" data-panel="entry" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">4</span><div><p class="eyebrow">Build stage 4 of 8</p><h2>Bid Entry</h2><p>Import returned CSV sheets or enter bidder prices by hand. Outdated bids stay excluded until you review their item matches.</p></div></div>
+      <div class="tab-intro">
+        <div>
+          <h2>Bid Entry</h2><p>Import returned bid sheets (Excel .xlsx or CSV) or enter bidder prices by hand. Edit or remove any bid in the list. Outdated bids stay excluded until you review their item matches.</p></div></div>
       <section class="designer-section" aria-labelledby="csv-import-heading">
         <h3 id="csv-import-heading">Import a returned bid sheet</h3>
-        <label class="file-picker">Choose a CSV file
-          <input id="bid-file" type="file" accept=".csv,text/csv">
+        <label class="file-picker">Choose an Excel (.xlsx) or CSV file
+          <input id="bid-file" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
         </label>
         <p id="import-status" class="status-message" role="status" aria-live="polite">Save a template revision before importing returned sheets.</p>
         <div id="bidder-name-panel" class="duplicate-panel" hidden>
@@ -185,13 +189,17 @@
         </form>
       </section>
       <section class="designer-section" aria-labelledby="stored-bids-heading">
-        <h3 id="stored-bids-heading">Bids in this project</h3>
+        <h3 id="stored-bids-heading" tabindex="-1">Bids in this project</h3>
+        <p id="bid-list-status" class="status-message" role="status" aria-live="polite"></p>
+        <div id="bid-edit-panel" class="duplicate-panel bid-edit-panel" hidden></div>
         <div id="bid-list"></div>
       </section>
     </section>
 
     <section class="workspace" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" data-panel="compare" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">6</span><div><p class="eyebrow">Build stage 6 of 8</p><h2>Compare</h2><p>Review bid amounts, current-scope totals, rankings, estimate differences and warning flags. Low-bid highlighting is not an award decision.</p></div></div>
+      <div class="tab-intro">
+        <div>
+          <h2>Compare</h2><p>Review bid amounts, current-scope totals, rankings, estimate differences and warning flags. Low-bid highlighting is not an award decision.</p></div></div>
       <section class="designer-section" aria-labelledby="comparison-settings-heading">
         <div class="section-heading"><h3 id="comparison-settings-heading">Comparison settings</h3><button class="button button-primary" id="recalculate-project" type="button">Recalculate current project</button></div>
         <div class="form-grid">
@@ -229,7 +237,9 @@
     </section>
 
     <section class="workspace" id="panel-adjust" role="tabpanel" aria-labelledby="tab-adjust" data-panel="adjust" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">6</span><div><p class="eyebrow">Build stage 6 of 8</p><h2>Adjust</h2><p>Explore leveling, alternate inclusion and quantity scenarios without changing original bid prices or quantities.</p></div></div>
+      <div class="tab-intro">
+        <div>
+          <h2>Adjust</h2><p>Explore leveling, alternate inclusion and quantity scenarios without changing original bid prices or quantities.</p></div></div>
       <section class="designer-section" aria-labelledby="what-if-heading">
         <h3 id="what-if-heading">What-if quantities</h3>
         <p class="field-help">Enter a scenario quantity. A zero quantity is allowed for what-if analysis; original bid-sheet quantities remain unchanged.</p>
@@ -260,7 +270,9 @@
     </section>
 
     <section class="workspace" id="panel-scores" role="tabpanel" aria-labelledby="tab-scores" data-panel="scores" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">6</span><div><p class="eyebrow">Build stage 6 of 8</p><h2>Scores</h2><p>Review best-value, completeness and risk scores, then record your award decision and reason.</p></div></div>
+      <div class="tab-intro">
+        <div>
+          <h2>Scores</h2><p>Review best-value, completeness and risk scores, then record your award decision and reason.</p></div></div>
       <section class="designer-section" aria-labelledby="score-settings-heading">
         <h3 id="score-settings-heading">Scoring weights (must total 100%)</h3>
         <div class="form-grid score-weights">
@@ -301,7 +313,9 @@
     </section>
 
     <section class="workspace" id="panel-change-orders" role="tabpanel" aria-labelledby="tab-change-orders" data-panel="change-orders" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">7</span><div><p class="eyebrow">Build stage 7 of 8</p><h2>Change Orders</h2><p>Price a change order using the eligible awarded bidder's unit prices. Changes never overwrite the bid-sheet quantities.</p></div></div>
+      <div class="tab-intro">
+        <div>
+          <h2>Change Orders</h2><p>Price a change order using the eligible awarded bidder's unit prices. Changes never overwrite the bid-sheet quantities.</p></div></div>
       <section class="designer-section">
         <h3>Awarded bidder</h3>
         <p id="change-order-award-status" class="status-message" role="status" aria-live="polite">Record an award before pricing change orders.</p>
@@ -327,7 +341,9 @@
     </section>
 
     <section class="workspace" id="panel-report" role="tabpanel" aria-labelledby="tab-report" data-panel="report" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">7</span><div><p class="eyebrow">Build stage 7 of 8</p><h2>Report</h2><p>Review and print the project summary and seven detail sections, or download spreadsheet-safe CSV exports.</p></div></div>
+      <div class="tab-intro">
+        <div>
+          <h2>Report</h2><p>Review and print the project summary and seven detail sections, or download spreadsheet-safe CSV exports.</p></div></div>
       <section class="designer-section report-controls" aria-label="Report actions">
         <div class="designer-actions">
           <p id="report-status" class="status-message" role="status" aria-live="polite">The report includes the project data currently available.</p>
@@ -342,6 +358,33 @@
       <div id="report-content" class="report-document" aria-live="polite"></div>
       <div class="report-print-header" id="report-print-header" aria-hidden="true"></div>
       <div class="report-print-footer" aria-hidden="true">The award decision was made by the user, not the app. <span>Page <span class="page-number"></span> of <span class="page-count"></span></span></div>
+    </section>
+
+    <section class="workspace" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" data-panel="settings" tabindex="0" hidden>
+      <div class="tab-intro"><div><h2>Settings</h2><p>Replay the walkthrough, turn field tips on or off and choose light or dark mode. Settings are saved in this browser only. They are never saved in project files and are not changed by the demonstration controls.</p></div></div>
+      <section class="designer-section" aria-labelledby="settings-walkthrough-heading">
+        <h3 id="settings-walkthrough-heading">Walkthrough</h3>
+        <p class="field-help">A 9-step tour of the tabs, from designing the bid sheet to printing the report.</p>
+        <div class="settings-row">
+          <button class="button button-primary" id="start-walkthrough" type="button">Start walkthrough</button>
+        </div>
+        <label class="checkbox-label"><input id="setting-walkthrough-first-visit" type="checkbox"> Show the walkthrough when the app first opens</label>
+      </section>
+      <section class="designer-section" aria-labelledby="settings-appearance-heading">
+        <h3 id="settings-appearance-heading">Appearance</h3>
+        <div class="settings-row">
+          <span class="switch-label" id="theme-switch-label">Dark mode</span>
+          <button class="switch" id="theme-switch" type="button" role="switch" aria-checked="false" aria-labelledby="theme-switch-label"><span class="switch-thumb" aria-hidden="true"></span><span class="switch-text" aria-hidden="true">Off</span></button>
+          <button class="button button-secondary" id="theme-system" type="button">Match my computer</button>
+        </div>
+        <p class="field-help" id="theme-status">Following your computer's setting.</p>
+        <p class="field-help">Printed sheets and reports always use light colors.</p>
+      </section>
+      <section class="designer-section" aria-labelledby="settings-tips-heading">
+        <h3 id="settings-tips-heading">Field tips</h3>
+        <label class="checkbox-label"><input id="setting-field-tips" type="checkbox"> Show (?) tip buttons next to fields such as the flag threshold, scoring weights and markup</label>
+      </section>
+      <p id="settings-status" class="status-message" role="status" aria-live="polite"></p>
     </section>
   </main>
 
@@ -367,6 +410,19 @@
     </dl>
   </aside>
   <div class="scrim" id="glossary-scrim" hidden></div>
+  <div class="walkthrough" id="walkthrough" hidden>
+    <div class="walkthrough-card" id="walkthrough-card" role="dialog" aria-modal="true" aria-labelledby="walkthrough-title" aria-describedby="walkthrough-text">
+      <p class="eyebrow" id="walkthrough-progress">Step 1 of 9</p>
+      <h2 id="walkthrough-title">Welcome to BidWise</h2>
+      <p id="walkthrough-text" aria-live="polite"></p>
+      <div class="walkthrough-actions">
+        <button class="button button-secondary" id="walkthrough-skip" type="button">Skip tour</button>
+        <span class="walkthrough-spacer"></span>
+        <button class="button button-secondary" id="walkthrough-back" type="button">Back</button>
+        <button class="button button-primary" id="walkthrough-next" type="button">Next</button>
+      </div>
+    </div>
+  </div>
   <footer class="app-footer">
     <p>BidWise is a decision aid. The user makes the award decision.</p>
     <p>Project data stays in this browser. Download a project file for a separate backup.</p>
