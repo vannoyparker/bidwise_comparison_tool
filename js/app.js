@@ -16,6 +16,10 @@
     realProject: null,
     demoProject: null,
     dirtyByWorkspace: { real: false, demo: false },
+    analysisResult: null,
+    analysisSignature: null,
+    whatIfQuantities: {},
+    selectedCrossoverItem: "",
     importResults: [],
     pendingImport: null
   };
@@ -81,6 +85,8 @@
   }
 
   function markProjectChanged() {
+    state.analysisResult = null;
+    state.analysisSignature = null;
     state.dirtyByWorkspace[state.workspace] = true;
     setWorkspaceStatus("Changes pending autosave. They are not yet saved to a project file.", "warning");
     if (autosaveTimer !== null) global.clearTimeout(autosaveTimer);
@@ -114,12 +120,17 @@
   function refreshWorkspaceViews(message, status) {
     state.importResults = [];
     state.pendingImport = null;
+    state.analysisResult = null;
+    state.analysisSignature = null;
+    state.whatIfQuantities = {};
+    state.selectedCrossoverItem = "";
     clearDuplicatePanel();
     document.getElementById("import-results").replaceChildren();
     designerController.load();
     renderTypedRows();
     renderBids();
     renderImportResults();
+    if (["compare", "adjust", "scores"].includes(state.activeTab)) renderAnalysis();
     if (message) setWorkspaceStatus(message, status || "success");
   }
 
@@ -269,6 +280,7 @@
     panels.forEach(function (panel) {
       panel.hidden = panel.dataset.panel !== selectedTab;
     });
+    if (["compare", "adjust", "scores"].includes(selectedTab)) renderAnalysis();
   }
 
   function setGlossaryOpen(isOpen) {
@@ -289,6 +301,950 @@
   function formatMoney(value) {
     if (value === null || value === undefined || value === "") return "N/A";
     return "$" + Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function formatNumber(value, digits) {
+    if (value === null || value === undefined || value === "") return "N/A";
+    return Number(value).toLocaleString("en-US", { maximumFractionDigits: digits === undefined ? 2 : digits });
+  }
+
+  function formatPercent(value) {
+    return value === null || value === undefined ? "N/A" : Number(value).toFixed(1) + "%";
+  }
+
+  function setAnalysisStatus(message, status) {
+    const element = document.getElementById("analysis-status");
+    element.textContent = message;
+    element.className = "status-message" + (status ? " status-" + status : "");
+  }
+
+  function calculationInputSignature() {
+    return JSON.stringify({
+      project: state.project.project,
+      items: state.project.items,
+      alternates: state.project.alternates,
+      schedules: state.project.schedules,
+      checklist: state.project.checklist,
+      settings: state.project.settings,
+      adjustments: state.project.adjustments,
+      bids: state.project.bids,
+      templateRevisions: state.project.templateRevisions,
+      currentTemplateId: state.project.currentTemplateId
+    });
+  }
+
+  function getAnalysisResult() {
+    const signature = calculationInputSignature();
+    if (state.analysisResult && state.analysisSignature === signature) return state.analysisResult;
+    const history = state.project.calculationHistory || [];
+    const latest = history.length ? history[history.length - 1] : null;
+    const hasSavedResults = latest && latest.results && Array.isArray(latest.results.bids);
+    const warnings = storage.validateProject(state.project).warnings;
+    if (warnings.length) {
+      if (!hasSavedResults) throw new Error(warnings.join(" ") + " No compatible saved results are available; use Recalculate to continue.");
+      state.analysisResult = latest.results;
+      state.analysisSignature = signature;
+      state.analysisSource = "historical";
+      state.analysisWarning = warnings.join(" ");
+      return state.analysisResult;
+    }
+    if (hasSavedResults && latest.inputSignature === signature &&
+        latest.calculationRulesVersion === global.BidWise.calc.rulesVersion) {
+      state.analysisResult = latest.results;
+      state.analysisSignature = signature;
+      state.analysisSource = "saved";
+      state.analysisWarning = "";
+      return state.analysisResult;
+    }
+    state.analysisResult = global.BidWise.calc.calculateProject(state.project);
+    state.analysisSignature = signature;
+    state.analysisSource = "current";
+    state.analysisWarning = "";
+    return state.analysisResult;
+  }
+
+  function tableHeaderRow(table, labels) {
+    const row = document.createElement("tr");
+    labels.forEach(function (label) {
+      const cell = makeCell(document, label, "th");
+      cell.scope = "col";
+      row.appendChild(cell);
+    });
+    table.appendChild(row);
+    return row;
+  }
+
+  function comparisonText(comparison) {
+    if (!comparison || comparison.difference === null) return "N/A" + (comparison && comparison.reason ? " — " + comparison.reason : "");
+    return formatMoney(comparison.difference) + " (" + formatPercent(comparison.percentage) +
+      (comparison.percentage === null && comparison.reason ? " — " + comparison.reason : "") + ")" +
+      (comparison.direction ? " " + comparison.direction : "");
+  }
+
+  function resultBids(result) {
+    return result.bids.filter(function (bid) { return bid.eligible; }).slice().sort(function (left, right) {
+      if (left.complete !== right.complete) return left.complete ? -1 : 1;
+      if (left.outdated !== right.outdated) return left.outdated ? 1 : -1;
+      return String(left.bidder).localeCompare(String(right.bidder));
+    });
+  }
+
+  function isLowestCurrentBid(bid) {
+    return bid.eligible && bid.complete && !bid.outdated && bid.adjustedRank === 1;
+  }
+
+  function matchStatusFor(bid, number) {
+    if (!bid.outdated) return "Current";
+    const matches = bid.source.itemMatches || [];
+    const match = matches.find(function (item) { return String(item.number) === String(number); });
+    return match ? match.status : "Unmatched";
+  }
+
+  function flagsForItem(bid, number) {
+    return (bid.flags || []).filter(function (flag) {
+      return flag.itemNumber !== undefined && String(flag.itemNumber) === String(number);
+    });
+  }
+
+  function flaggedCell(cell, flags) {
+    if (!flags.length) {
+      cell.textContent = "—";
+      return;
+    }
+    cell.classList.add("flagged-cell");
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "⚠ " + flags.length + " flag" + (flags.length === 1 ? "" : "s");
+    details.appendChild(summary);
+    const list = document.createElement("ul");
+    flags.forEach(function (flag) {
+      const item = document.createElement("li");
+      item.textContent = flag.message;
+      list.appendChild(item);
+    });
+    details.appendChild(list);
+    cell.appendChild(details);
+  }
+
+  function renderComparisonTable(result) {
+    const table = document.getElementById("comparison-table");
+    table.replaceChildren();
+    const bidders = resultBids(result);
+    const head = document.createElement("thead");
+    const groupRow = document.createElement("tr");
+    const itemGroup = makeCell(document, "Bid items", "th");
+    itemGroup.colSpan = 5;
+    groupRow.appendChild(itemGroup);
+    bidders.forEach(function (bid) {
+      const group = makeCell(document,
+        bid.bidder + (bid.outdated ? " — outdated" : "") + (!bid.complete ? " — incomplete" : "") +
+        (isLowestCurrentBid(bid) ? " — lowest" : ""),
+        "th");
+      group.colSpan = 5;
+      groupRow.appendChild(group);
+    });
+    head.appendChild(groupRow);
+    const detailRow = document.createElement("tr");
+    ["Item No. / description", "Unit", "Quantity", "Estimate unit price ($)", "Estimate amount ($)"].concat(
+      bidders.reduce(function (columns) {
+        return columns.concat(["Match", "Unit price ($)", "Submitted amount ($)", "Calculated amount ($)", "Flags"]);
+      }, [])
+    ).forEach(function (label) {
+      const cell = makeCell(document, label, "th");
+      cell.scope = "col";
+      detailRow.appendChild(cell);
+    });
+    head.appendChild(detailRow);
+    table.appendChild(head);
+
+    const body = document.createElement("tbody");
+    result.items.forEach(function (item, index) {
+      const row = document.createElement("tr");
+      const itemCell = makeCell(document, item.number + " — " + item.description);
+      itemCell.className = "pinned-item";
+      row.appendChild(itemCell);
+      row.appendChild(makeCell(document, item.unit));
+      row.appendChild(makeCell(document, formatNumber(item.quantity)));
+      row.appendChild(makeCell(document, formatMoney(item.estimateUnitPrice)));
+      row.appendChild(makeCell(document, formatMoney(item.estimateAmount)));
+      bidders.forEach(function (bid) {
+        const flags = flagsForItem(bid, item.number);
+        const matchCell = makeCell(document, matchStatusFor(bid, item.number));
+        if (isLowestCurrentBid(bid)) matchCell.classList.add("low-bid-cell");
+        row.appendChild(matchCell);
+        const priceCell = makeCell(document, formatMoney(bid.prices[index]));
+        if (flags.length) {
+          priceCell.classList.add("flagged-cell");
+          priceCell.title = flags.map(function (flag) { return flag.message; }).join(" ");
+          priceCell.setAttribute("aria-label", formatMoney(bid.prices[index]) + ". " + priceCell.title);
+          priceCell.textContent = "⚠ " + priceCell.textContent;
+        }
+        if (isLowestCurrentBid(bid)) priceCell.classList.add("low-bid-cell");
+        row.appendChild(priceCell);
+        row.appendChild(makeCell(document, formatMoney(bid.submittedAmounts[index])));
+        row.appendChild(makeCell(document, formatMoney(bid.itemAmounts[index])));
+        const flagsCell = document.createElement("td");
+        flaggedCell(flagsCell, flags);
+        row.appendChild(flagsCell);
+      });
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+
+    const footer = document.createElement("tfoot");
+    const rows = [
+      ["Submitted total (original scope if outdated)", function (bid) { return formatMoney(bid.submittedTotal); }],
+      ["Reconstructed original-revision total", function (bid) { return bid.outdated ? formatMoney(bid.reconstructedOriginalTotal) : "N/A"; }],
+      ["Current matched-items subtotal", function (bid) { return bid.outdated ? formatMoney(bid.matchedItemsSubtotal) : "N/A"; }],
+      ["Current-scope calculated total", function (bid) { return formatMoney(bid.calculatedTotal); }],
+      ["Math error", function (bid) { return formatMoney(bid.mathError); }],
+      ["Leveling total", function (bid) { return formatMoney(bid.levelingTotal); }],
+      ["Included alternates total", function (bid) { return formatMoney(bid.includedAlternatesTotal); }],
+      ["Adjusted total", function (bid) { return formatMoney(bid.adjustedTotal); }],
+      ["Difference from estimate", function (bid) { return comparisonText(bid.estimateComparison); }],
+      ["Difference from budget", function (bid) { return comparisonText(bid.budgetComparison); }],
+      ["Rank", function (bid) { return bid.rank === null ? bid.rankStatus : "Rank " + bid.rank; }]
+    ];
+    rows.forEach(function (entry) {
+      const row = document.createElement("tr");
+      const label = makeCell(document, entry[0], "th");
+      label.scope = "row";
+      label.colSpan = 5;
+      row.appendChild(label);
+      bidders.forEach(function (bid) {
+        const value = makeCell(document, entry[1](bid));
+        value.colSpan = 5;
+        if (entry[0] === "Adjusted total" && isLowestCurrentBid(bid)) value.classList.add("low-bid-cell");
+        row.appendChild(value);
+      });
+      footer.appendChild(row);
+    });
+    table.appendChild(footer);
+
+    const summary = document.getElementById("comparison-summary");
+    const lowBids = bidders.filter(isLowestCurrentBid);
+    const completeCount = bidders.filter(function (bid) { return bid.complete; }).length;
+    summary.textContent = (completeCount ? completeCount + " eligible complete bid" + (completeCount === 1 ? "" : "s") + ". " : "") +
+      (lowBids.length
+        ? "Lowest comparable current-revision bid" + (lowBids.length === 1 ? ": " : "s: ") +
+          lowBids.map(function (bid) { return bid.bidder; }).join(", ") + "."
+        : "No complete current-revision low bid is available.") +
+      (result.estimateOmittedItems.length
+        ? " Items without an estimate are excluded from the estimate total: " + result.estimateOmittedItems.join(", ") + "."
+        : "");
+  }
+
+  function renderItemComparisonGrid(result) {
+    const table = document.getElementById("item-comparison-grid");
+    table.replaceChildren();
+    const bidders = resultBids(result);
+    const head = document.createElement("thead");
+    tableHeaderRow(head, ["Item", "Unit", "Estimate unit price ($)"].concat(bidders.map(function (bid) {
+      return bid.bidder + " (% from estimate)";
+    })));
+    table.appendChild(head);
+    const body = document.createElement("tbody");
+    result.items.forEach(function (item, index) {
+      const row = document.createElement("tr");
+      row.appendChild(makeCell(document, item.number + " — " + item.description));
+      row.appendChild(makeCell(document, item.unit));
+      row.appendChild(makeCell(document, formatMoney(item.estimateUnitPrice)));
+      bidders.forEach(function (bid) {
+        const price = bid.prices[index];
+        const estimate = item.estimateUnitPrice;
+        const cell = document.createElement("td");
+        if (price === null) {
+          cell.textContent = "N/A — no unit price";
+        } else if (estimate === null || estimate === 0) {
+          cell.textContent = "N/A — estimate is " + (estimate === 0 ? "zero" : "missing");
+          cell.title = cell.textContent;
+        } else {
+          const difference = (price - estimate) / estimate * 100;
+          cell.textContent = formatPercent(difference) + (difference > 0 ? " above" : difference < 0 ? " below" : " equal");
+          if (Math.abs(difference) > result.threshold) {
+            cell.classList.add("threshold-cell");
+            cell.textContent = "⚠ " + cell.textContent;
+            cell.title = flagsForItem(bid, item.number).map(function (flag) { return flag.message; }).join(" ");
+          }
+        }
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+  }
+
+  function flagKey(flag) {
+    return JSON.stringify([flag.bidder || "", flag.itemNumber || "", flag.type || "", flag.item || ""]);
+  }
+
+  function renderFlagRows(result) {
+    const bidderFilter = document.getElementById("flag-filter-bidder");
+    const typeFilter = document.getElementById("flag-filter-type");
+    const selectedBidder = bidderFilter.value;
+    const selectedType = typeFilter.value;
+    const eligible = resultBids(result);
+    const flags = result.flags || [];
+    function setOptions(select, values, firstLabel, selectedValue) {
+      select.replaceChildren();
+      const all = document.createElement("option");
+      all.value = "";
+      all.textContent = firstLabel;
+      select.appendChild(all);
+      values.forEach(function (value) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = value;
+        select.appendChild(option);
+      });
+      select.value = values.includes(selectedValue) ? selectedValue : "";
+    }
+    setOptions(bidderFilter, Array.from(new Set(eligible.map(function (bid) { return bid.bidder; }))),
+      "All eligible bidders", selectedBidder);
+    setOptions(typeFilter, Array.from(new Set(flags.map(function (flag) { return flag.type; }))),
+      "All flag types", selectedType);
+
+    const rows = document.getElementById("warning-flag-rows");
+    rows.replaceChildren();
+    const notes = state.project.flagNotes || {};
+    flags.filter(function (flag) {
+      return (!bidderFilter.value || flag.bidder === bidderFilter.value) &&
+        (!typeFilter.value || flag.type === typeFilter.value);
+    }).forEach(function (flag) {
+      const row = document.createElement("tr");
+      row.appendChild(makeCell(document, flag.bidder || "—"));
+      row.appendChild(makeCell(document, flag.item ? flag.item + (flag.itemNumber ? " (No. " + flag.itemNumber + ")" : "") : "—"));
+      row.appendChild(makeCell(document, flag.type));
+      row.appendChild(makeCell(document, flag.message));
+      const noteCell = document.createElement("td");
+      const note = document.createElement("input");
+      note.type = "text";
+      note.maxLength = 500;
+      note.value = notes[flagKey(flag)] || "";
+      note.dataset.flagKey = flagKey(flag);
+      note.setAttribute("aria-label", "Optional note for " + flag.bidder + " " + flag.type);
+      noteCell.appendChild(note);
+      row.appendChild(noteCell);
+      rows.appendChild(row);
+    });
+    if (!rows.children.length) {
+      const row = document.createElement("tr");
+      const cell = makeCell(document, "No warning flags match these filters.");
+      cell.colSpan = 5;
+      row.appendChild(cell);
+      rows.appendChild(row);
+    }
+  }
+
+  const defaultWeights = { price: 60, schedule: 20, safety: 10, experience: 10 };
+  const scoreFactors = [
+    ["price", "Price"],
+    ["schedule", "Schedule"],
+    ["safety", "Safety"],
+    ["experience", "Experience"]
+  ];
+
+  function renderComparisonSkips(result) {
+    const notes = document.getElementById("comparison-skips");
+    notes.replaceChildren();
+    result.skips.forEach(function (skip) {
+      const item = result.items.find(function (candidate) {
+        return candidate.number === skip.itemNumber;
+      });
+      const note = document.createElement("p");
+      note.textContent = (item ? "Item " + item.number + " — " + item.description + ": " : "") +
+        skip.comparison + " comparison skipped. " + skip.reason;
+      notes.appendChild(note);
+    });
+  }
+
+  function destroyChart(id) {
+    const chart = state.charts && state.charts[id];
+    if (chart) {
+      chart.destroy();
+      delete state.charts[id];
+    }
+  }
+
+  function drawChart(id, config) {
+    destroyChart(id);
+    if (typeof global.Chart !== "function") {
+      throw new Error("The locally saved Chart.js library is unavailable.");
+    }
+    const canvas = document.getElementById(id);
+    state.charts = state.charts || {};
+    state.charts[id] = new global.Chart(canvas.getContext("2d"), config);
+  }
+
+  function renderBidTotalChart(result) {
+    const bidders = resultBids(result).filter(function (bid) {
+      return bid.complete && !bid.outdated && bid.adjustedTotal !== null;
+    });
+    const values = document.getElementById("bid-total-chart-values");
+    values.replaceChildren();
+    bidders.forEach(function (bid) {
+      const row = document.createElement("tr");
+      row.appendChild(makeCell(document, bid.bidder));
+      row.appendChild(makeCell(document, formatMoney(bid.adjustedTotal)));
+      row.appendChild(makeCell(document, formatMoney(result.estimateTotal)));
+      row.appendChild(makeCell(document, formatMoney(result.budget)));
+      values.appendChild(row);
+    });
+    drawChart("bid-total-chart", {
+      type: "bar",
+      data: {
+        labels: bidders.map(function (bid) { return bid.bidder; }),
+        datasets: [
+          { label: "Adjusted total ($)", data: bidders.map(function (bid) { return bid.adjustedTotal; }), backgroundColor: "#183c52" },
+          { label: "Estimate total ($)", data: bidders.map(function () { return result.estimateTotal; }), backgroundColor: "#bd6b36" }
+        ].concat(result.budget === null ? [] : [
+          { label: "Approved budget ($)", data: bidders.map(function () { return result.budget; }), backgroundColor: "#6c8c75" }
+        ])
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: true, title: { display: true, text: "Dollars ($)" } } },
+        plugins: { legend: { position: "bottom" } }
+      }
+    });
+  }
+
+  function renderWhatIfRows() {
+    const body = document.getElementById("what-if-rows");
+    body.replaceChildren();
+    state.project.items.forEach(function (item, index) {
+      const number = String(item.number ?? index + 1);
+      if (!Object.prototype.hasOwnProperty.call(state.whatIfQuantities, number)) {
+        const savedScenario = state.project.settings.whatIfQuantities || {};
+        state.whatIfQuantities[number] = Object.prototype.hasOwnProperty.call(savedScenario, number)
+          ? Number(savedScenario[number])
+          : Number(item.quantity);
+      }
+      const row = document.createElement("tr");
+      row.appendChild(makeCell(document, number + " — " + item.description));
+      row.appendChild(makeCell(document, formatNumber(item.quantity) + " " + item.unit));
+      const cell = document.createElement("td");
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.step = ["LS", "EA", "DAY"].includes(String(item.unit).toUpperCase()) ? "1" : "0.01";
+      input.value = String(state.whatIfQuantities[number]);
+      input.dataset.whatIfNumber = number;
+      input.setAttribute("aria-label", "What-if quantity for item " + number + " in " + item.unit);
+      cell.appendChild(input);
+      row.appendChild(cell);
+      body.appendChild(row);
+    });
+  }
+
+  function renderAlternateControls() {
+    const container = document.getElementById("alternate-controls");
+    container.replaceChildren();
+    if (!state.project.alternates.length) {
+      const note = document.createElement("p");
+      note.className = "field-help";
+      note.textContent = "No alternates are defined for this project.";
+      container.appendChild(note);
+      return;
+    }
+    const table = document.createElement("table");
+    table.className = "editor-table";
+    const head = document.createElement("thead");
+    tableHeaderRow(head, ["Alternate", "Unit", "Quantity", "Include in comparison"]);
+    table.appendChild(head);
+    const body = document.createElement("tbody");
+    state.project.alternates.forEach(function (alternate, index) {
+      const row = document.createElement("tr");
+      const number = String(alternate.number ?? index + 1);
+      row.appendChild(makeCell(document, "Alternate " + number + " — " + alternate.description));
+      row.appendChild(makeCell(document, alternate.unit));
+      row.appendChild(makeCell(document, formatNumber(alternate.quantity) + " " + alternate.unit));
+      const cell = document.createElement("td");
+      const select = document.createElement("select");
+      select.dataset.alternateIndex = String(index);
+      select.setAttribute("aria-label", "Include alternate " + number);
+      [["false", "Exclude"], ["true", "Include"]].forEach(function (entry) {
+        const option = document.createElement("option");
+        option.value = entry[0];
+        option.textContent = entry[1];
+        select.appendChild(option);
+      });
+      select.value = String(alternate.included === true);
+      cell.appendChild(select);
+      row.appendChild(cell);
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    container.appendChild(table);
+  }
+
+  function renderLevelingControls(result) {
+    const table = document.getElementById("leveling-table");
+    table.replaceChildren();
+    const bidders = resultBids(result);
+    const head = document.createElement("thead");
+    tableHeaderRow(head, ["Item"].concat(bidders.map(function (bid) { return bid.bidder + " adjustment ($)"; })));
+    table.appendChild(head);
+    const body = document.createElement("tbody");
+    result.items.forEach(function (item) {
+      const row = document.createElement("tr");
+      row.appendChild(makeCell(document, item.number + " — " + item.description));
+      bidders.forEach(function (bid) {
+        const cell = document.createElement("td");
+        const input = document.createElement("input");
+        const raw = bid.source.leveling && bid.source.leveling[item.number];
+        input.type = "number";
+        input.step = "any";
+        input.value = raw === undefined || raw === null ? "0" : String(raw);
+        input.dataset.levelingBid = String(state.project.bids.indexOf(bid.source));
+        input.dataset.levelingItem = item.number;
+        input.setAttribute("aria-label", bid.bidder + " leveling adjustment for item " + item.number + " in dollars");
+        cell.appendChild(input);
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+  }
+
+  function renderAdjustedResults(result) {
+    const body = document.getElementById("adjusted-result-rows");
+    body.replaceChildren();
+    const scenario = global.BidWise.calc.calculateWhatIf(state.project, state.whatIfQuantities);
+    resultBids(result).forEach(function (bid) {
+      const index = result.bids.indexOf(bid);
+      const scenarioBid = scenario.bids[index];
+      const row = document.createElement("tr");
+      [
+        bid.bidder,
+        formatMoney(bid.calculatedTotal),
+        bid.rank === null ? bid.rankStatus : "Rank " + bid.rank,
+        formatMoney(bid.adjustedTotal),
+        bid.adjustedRank === null ? bid.adjustedRankStatus : "Rank " + bid.adjustedRank,
+        formatMoney(scenarioBid.adjustedTotal),
+        scenarioBid.adjustedRank === null ? scenarioBid.adjustedRankStatus : "Rank " + scenarioBid.adjustedRank
+      ].forEach(function (value, column) {
+        const cell = makeCell(document, value);
+        if (column === 3 && isLowestCurrentBid(bid)) cell.classList.add("low-bid-cell");
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+  }
+
+  function renderCrossover(result) {
+    const select = document.getElementById("crossover-item");
+    const prior = state.selectedCrossoverItem || select.value;
+    select.replaceChildren();
+    result.items.forEach(function (item) {
+      const option = document.createElement("option");
+      option.value = item.number;
+      option.textContent = item.number + " — " + item.description + " (" + item.unit + ")";
+      select.appendChild(option);
+    });
+    if (!result.items.some(function (item) { return item.number === prior; })) {
+      state.selectedCrossoverItem = result.items.length ? result.items[0].number : "";
+    }
+    select.value = state.selectedCrossoverItem;
+    const rows = document.getElementById("what-if-chart-values");
+    rows.replaceChildren();
+    const summary = document.getElementById("crossover-summary");
+    if (!select.value) {
+      summary.textContent = "Add a bid item to analyze low-bid crossovers.";
+      destroyChart("what-if-chart");
+      return;
+    }
+    const crossover = global.BidWise.calc.calculateCrossovers(state.project, select.value);
+    crossover.crossovers.forEach(function (entry) {
+      const row = document.createElement("tr");
+      row.appendChild(makeCell(document, entry.lowBefore.join(", ")));
+      row.appendChild(makeCell(document, formatNumber(entry.quantity) + " " + entry.unit));
+      row.appendChild(makeCell(document, entry.lowAfter.join(", ")));
+      rows.appendChild(row);
+    });
+    crossover.skips.forEach(function (entry) {
+      const row = document.createElement("tr");
+      const cell = makeCell(document, entry.bidder + ": " + entry.reason);
+      cell.colSpan = 3;
+      row.appendChild(cell);
+      rows.appendChild(row);
+    });
+    if (!rows.children.length) {
+      const row = document.createElement("tr");
+      const cell = makeCell(document, "No low-bid crossover was found for this item.");
+      cell.colSpan = 3;
+      row.appendChild(cell);
+      rows.appendChild(row);
+    }
+    summary.textContent = crossover.crossovers.length
+      ? "Crossover quantities show where the lowest adjusted total changes. Ties are shown on both sides."
+      : "No crossover was found among eligible complete bids with valid prices for this item.";
+
+    const item = result.items.find(function (candidate) { return candidate.number === select.value; });
+    const candidates = resultBids(result).filter(function (bid) {
+      return bid.complete && bid.adjustedTotal !== null &&
+        bid.prices[result.items.indexOf(item)] !== null;
+    });
+    const currentQuantity = item ? item.quantity : 0;
+    const maxQuantity = Math.max(1, currentQuantity * 2);
+    const labels = Array.from({ length: 11 }, function (_, index) {
+      return maxQuantity * index / 10;
+    });
+    const itemIndex = result.items.indexOf(item);
+    drawChart("what-if-chart", {
+      type: "line",
+      data: {
+        labels: labels.map(function (quantity) { return formatNumber(quantity) + " " + item.unit; }),
+        datasets: candidates.map(function (bid, index) {
+          const base = bid.adjustedTotal - bid.prices[itemIndex] * currentQuantity;
+          return {
+            label: bid.bidder + " adjusted total ($)",
+            data: labels.map(function (quantity) { return base + bid.prices[itemIndex] * quantity; }),
+            borderColor: ["#183c52", "#bd6b36", "#6c8c75", "#8268a5"][index % 4],
+            tension: 0.1
+          };
+        })
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { title: { display: true, text: "Adjusted total ($)" } } },
+        plugins: { legend: { position: "bottom" } }
+      }
+    });
+  }
+
+  function formatFactor(score, key) {
+    const value = score.factors[key];
+    return value === null
+      ? "N/A — " + (score.reasons[key] || "Not available.")
+      : value.toFixed(1) + " points";
+  }
+
+  function renderScoreInputs(result) {
+    const body = document.getElementById("bidder-score-input-rows");
+    body.replaceChildren();
+    resultBids(result).forEach(function (bid) {
+      const row = document.createElement("tr");
+      row.appendChild(makeCell(document, bid.bidder));
+      [
+        ["scheduleDays", "number", "0", "3650", "1", "Schedule days for " + bid.bidder],
+        ["safetyPoints", "number", "0", "100", "1", "Safety points for " + bid.bidder],
+        ["experiencePoints", "number", "0", "100", "1", "Experience points for " + bid.bidder]
+      ].forEach(function (field) {
+        const cell = document.createElement("td");
+        const input = document.createElement("input");
+        input.type = field[1];
+        input.min = field[2];
+        input.max = field[3];
+        input.step = field[4];
+        input.value = bid.source[field[0]] == null ? "" : String(bid.source[field[0]]);
+        input.dataset.bidScoreIndex = String(state.project.bids.indexOf(bid.source));
+        input.dataset.bidScoreField = field[0];
+        input.setAttribute("aria-label", field[5]);
+        cell.appendChild(input);
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+  }
+
+  function renderBestValueChart(result) {
+    const completeBids = resultBids(result).filter(function (bid) {
+      return bid.score.status === "Complete" && bid.complete;
+    });
+    const body = document.getElementById("best-value-chart-values");
+    body.replaceChildren();
+    completeBids.forEach(function (bid) {
+      const row = document.createElement("tr");
+      row.appendChild(makeCell(document, bid.bidder));
+      scoreFactors.forEach(function (factor) {
+        const contribution = bid.score.factors[factor[0]] * result.weights[factor[0]] / 100;
+        row.appendChild(makeCell(document, contribution.toFixed(1) + " points"));
+      });
+      row.appendChild(makeCell(document, bid.score.score.toFixed(1) + " points"));
+      body.appendChild(row);
+    });
+    drawChart("best-value-chart", {
+      type: "bar",
+      data: {
+        labels: completeBids.map(function (bid) { return bid.bidder; }),
+        datasets: scoreFactors.map(function (factor, index) {
+          return {
+            label: factor[1] + " contribution (points)",
+            data: completeBids.map(function (bid) {
+              return bid.score.factors[factor[0]] * result.weights[factor[0]] / 100;
+            }),
+            backgroundColor: ["#183c52", "#bd6b36", "#6c8c75", "#8268a5"][index]
+          };
+        })
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, max: 100, title: { display: true, text: "Weighted points" } } },
+        plugins: { legend: { position: "bottom" } }
+      }
+    });
+  }
+
+  function renderScores(result) {
+    const weights = result.weights || defaultWeights;
+    scoreFactors.forEach(function (factor) {
+      const input = document.getElementById("weight-" + factor[0]);
+      if (document.activeElement !== input) input.value = String(weights[factor[0]]);
+    });
+    renderScoreInputs(result);
+    const rows = document.getElementById("score-rows");
+    rows.replaceChildren();
+    resultBids(result).forEach(function (bid) {
+      const row = document.createElement("tr");
+      row.appendChild(makeCell(document, bid.bidder + (bid.outdated ? " — outdated" : "")));
+      scoreFactors.forEach(function (factor) {
+        row.appendChild(makeCell(document, formatFactor(bid.score, factor[0])));
+      });
+      const scoreLabel = bid.score.score === null
+        ? "N/A"
+        : bid.score.score.toFixed(1) + " points — " + bid.score.status +
+          (bid.score.omittedFactors.length ? "; omitted: " + bid.score.omittedFactors.join(", ") : "");
+      row.appendChild(makeCell(document, scoreLabel));
+      row.appendChild(makeCell(document, bid.completeness === null ? "N/A — no bid items" : Math.round(bid.completeness) + " points"));
+      row.appendChild(makeCell(document, bid.risk === null ? "N/A" : bid.risk + " points"));
+      row.appendChild(makeCell(document, Object.keys(bid.riskBreakdown).map(function (key) {
+        const labels = {
+          totalMathError: "Total math error",
+          missingPrices: "Missing prices",
+          itemFlags: "Estimate or other-bid flags",
+          unbalanced: "Possibly unbalanced",
+          estimateDifference: "Total more than 10% from estimate"
+        };
+        return (labels[key] || key) + ": " + bid.riskBreakdown[key] + " points";
+      }).join("; ")));
+      rows.appendChild(row);
+    });
+    renderBestValueChart(result);
+    renderAwardControls(result);
+  }
+
+  function renderAwardControls(result) {
+    const select = document.getElementById("award-bidder");
+    const award = state.project.award || null;
+    const prior = award && award.bidder ? award.bidder : "";
+    select.replaceChildren();
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "Not awarded";
+    select.appendChild(blank);
+    result.bids.filter(function (bid) { return bid.eligible; }).forEach(function (bid) {
+      const option = document.createElement("option");
+      option.value = bid.bidder;
+      option.textContent = bid.bidder + (bid.complete ? "" : " — incomplete");
+      select.appendChild(option);
+    });
+    const selectedIsEligible = result.bids.some(function (bid) {
+      return bid.bidder === prior && bid.eligible;
+    });
+    if (prior && !selectedIsEligible) {
+      const historical = document.createElement("option");
+      historical.value = prior;
+      historical.textContent = prior + " — award record is now ineligible";
+      historical.disabled = true;
+      select.appendChild(historical);
+    }
+    select.value = prior;
+    document.getElementById("award-date").value = award && award.date || "";
+    document.getElementById("award-reason").value = award && award.reason || "";
+    const status = document.getElementById("award-status");
+    if (prior && !selectedIsEligible) {
+      status.textContent = "Award to " + prior + " is preserved, but this bid is currently ineligible. Review and explicitly include the outdated bid before change-order pricing.";
+      status.className = "status-message status-warning";
+    } else {
+      status.textContent = prior ? "Award record: " + prior + (award.date ? " on " + award.date : "") + "." : "No award has been recorded.";
+      status.className = "status-message";
+    }
+  }
+
+  function renderAnalysis() {
+    const budget = document.getElementById("project-budget-input");
+    const threshold = document.getElementById("flag-threshold-input");
+    if (document.activeElement !== budget) {
+      budget.value = state.project.project.budget == null ? "" : String(state.project.project.budget);
+    }
+    if (document.activeElement !== threshold) {
+      threshold.value = String(state.project.settings.flagThreshold ?? 25);
+    }
+    try {
+      const result = getAnalysisResult();
+      renderComparisonTable(result);
+      renderItemComparisonGrid(result);
+      renderComparisonSkips(result);
+      renderFlagRows(result);
+      renderBidTotalChart(result);
+      renderWhatIfRows();
+      renderAlternateControls();
+      renderLevelingControls(result);
+      renderAdjustedResults(result);
+      renderCrossover(result);
+      renderScores(result);
+      setAnalysisStatus(state.analysisWarning
+        ? state.analysisWarning + " Showing saved historical results."
+        : "Results reflect the current project data and comparison settings.", state.analysisWarning ? "warning" : "success");
+    } catch (error) {
+      ["comparison-table", "item-comparison-grid", "leveling-table"].forEach(function (id) {
+        document.getElementById(id).replaceChildren();
+      });
+      ["warning-flag-rows", "adjusted-result-rows", "score-rows", "bid-total-chart-values",
+        "what-if-rows", "alternate-controls", "bidder-score-input-rows", "best-value-chart-values",
+        "what-if-chart-values", "comparison-skips"].forEach(function (id) {
+        document.getElementById(id).replaceChildren();
+      });
+      ["bid-total-chart", "what-if-chart", "best-value-chart"].forEach(destroyChart);
+      setAnalysisStatus("Could not calculate comparison: " + error.message, "error");
+    }
+  }
+
+  function parseOptionalNumber(value) {
+    if (value === "") return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function saveAnalysisSetting() {
+    const budgetInput = document.getElementById("project-budget-input");
+    const thresholdInput = document.getElementById("flag-threshold-input");
+    const budget = parseOptionalNumber(budgetInput.value);
+    const threshold = parseOptionalNumber(thresholdInput.value);
+    if ((budgetInput.value !== "" && (budget === null || budget < 0)) ||
+        threshold === null || threshold < 5 || threshold > 50) {
+      setAnalysisStatus("Enter a nonnegative budget and a flag threshold from 5% to 50%.", "error");
+      return;
+    }
+    state.project.project.budget = budget;
+    state.project.settings.flagThreshold = threshold;
+    markProjectChanged();
+    renderAnalysis();
+  }
+
+  function saveScoringWeights() {
+    const weights = {};
+    scoreFactors.forEach(function (factor) {
+      weights[factor[0]] = parseOptionalNumber(document.getElementById("weight-" + factor[0]).value);
+    });
+    if (Object.values(weights).some(function (value) {
+      return value === null || value < 0 || value > 100;
+    })) {
+      setAnalysisStatus("Each scoring weight must be from 0% to 100%.", "error");
+      return;
+    }
+    state.project.settings.scoringWeights = weights;
+    markProjectChanged();
+    renderAnalysis();
+  }
+
+  function saveBidScoreInput(input) {
+    const bid = state.project.bids[Number(input.dataset.bidScoreIndex)];
+    const field = input.dataset.bidScoreField;
+    const value = parseOptionalNumber(input.value);
+    if (!bid || !["scheduleDays", "safetyPoints", "experiencePoints"].includes(field)) return;
+    if (input.value !== "" && value === null) {
+      setAnalysisStatus("Enter a valid number for " + input.getAttribute("aria-label") + ".", "error");
+      return;
+    }
+    if (field === "scheduleDays" && value !== null &&
+        (value < 0 || value > 3650 || !Number.isInteger(value))) {
+      setAnalysisStatus("Schedule must be a whole number from 0 to 3,650 calendar days.", "error");
+      return;
+    }
+    if (field !== "scheduleDays" && value !== null && (value < 0 || value > 100)) {
+      setAnalysisStatus("Safety and experience scores must be from 0 to 100 points.", "error");
+      return;
+    }
+    bid[field] = value;
+    markProjectChanged();
+    renderAnalysis();
+  }
+
+  function saveAward() {
+    const bidder = document.getElementById("award-bidder").value;
+    const date = document.getElementById("award-date").value;
+    const reason = document.getElementById("award-reason").value.trim();
+    if (bidder) {
+      if (!reason || reason.length > 1000) {
+        document.getElementById("award-status").textContent = "Enter a reason for award from 1 to 1,000 characters.";
+        document.getElementById("award-status").className = "status-message status-error";
+        return;
+      }
+      let result;
+      try {
+        result = getAnalysisResult();
+      } catch (error) {
+        document.getElementById("award-status").textContent = "Award could not be saved: " + error.message;
+        document.getElementById("award-status").className = "status-message status-error";
+        return;
+      }
+      const selectedBid = result.bids.find(function (bid) {
+        return bid.bidder === bidder && bid.eligible;
+      });
+      if (!selectedBid) {
+        document.getElementById("award-status").textContent = "This bidder is not eligible for award. Review and explicitly include an outdated bid first.";
+        document.getElementById("award-status").className = "status-message status-error";
+        return;
+      }
+      state.project.award = { bidder: bidder, date: date, reason: reason };
+    } else {
+      state.project.award = null;
+    }
+    markProjectChanged();
+    renderAnalysis();
+    document.getElementById("award-status").textContent = bidder ? "Award record saved." : "No award has been recorded.";
+    document.getElementById("award-status").className = "status-message status-success";
+  }
+
+  function saveWhatIfQuantity(input) {
+    const number = input.dataset.whatIfNumber;
+    const value = parseOptionalNumber(input.value);
+    if (value === null || value < 0) {
+      renderAnalysis();
+      setAnalysisStatus("What-if quantity must be zero or greater.", "error");
+      return;
+    }
+    const previous = state.whatIfQuantities[number];
+    state.whatIfQuantities[number] = value;
+    try {
+      global.BidWise.calc.calculateWhatIf(state.project, state.whatIfQuantities);
+    } catch (error) {
+      state.whatIfQuantities[number] = previous;
+      renderAnalysis();
+      setAnalysisStatus("Invalid what-if quantity: " + error.message, "error");
+      return;
+    }
+    state.project.settings.whatIfQuantities = Object.assign({}, state.whatIfQuantities);
+    markProjectChanged();
+    renderAnalysis();
+  }
+
+  function recalculateProject() {
+    try {
+      const results = global.BidWise.calc.calculateProject(state.project);
+      const signature = calculationInputSignature();
+      state.project.calculationHistory = state.project.calculationHistory || [];
+      state.project.calculationHistory.push({
+        calculatedAt: new Date().toISOString(),
+        calculationRulesVersion: global.BidWise.calc.rulesVersion,
+        inputSignature: signature,
+        results: results
+      });
+      state.analysisResult = results;
+      state.analysisSignature = signature;
+      state.analysisSource = "current";
+      state.analysisWarning = "";
+      markProjectChanged();
+      renderAnalysis();
+      setAnalysisStatus("Current results recalculated and saved to calculation history.", "success");
+    } catch (error) {
+      setAnalysisStatus("Could not recalculate project: " + error.message, "error");
+    }
   }
 
   function renderTypedRows() {
@@ -700,6 +1656,81 @@
     setImportStatus("Duplicate import was not added.", "warning");
   });
   document.getElementById("typed-bid-form").addEventListener("submit", addTypedBid);
+  document.getElementById("recalculate-project").addEventListener("click", recalculateProject);
+  document.getElementById("project-budget-input").addEventListener("change", saveAnalysisSetting);
+  document.getElementById("flag-threshold-input").addEventListener("change", saveAnalysisSetting);
+  ["price", "schedule", "safety", "experience"].forEach(function (factor) {
+    document.getElementById("weight-" + factor).addEventListener("change", saveScoringWeights);
+  });
+  document.getElementById("save-award").addEventListener("click", saveAward);
+  document.getElementById("clear-award").addEventListener("click", function () {
+    document.getElementById("award-bidder").value = "";
+    document.getElementById("award-date").value = "";
+    document.getElementById("award-reason").value = "";
+    state.project.award = null;
+    markProjectChanged();
+    renderAnalysis();
+  });
+  document.getElementById("reset-what-if").addEventListener("click", function () {
+    state.whatIfQuantities = {};
+    delete state.project.settings.whatIfQuantities;
+    markProjectChanged();
+    renderAnalysis();
+  });
+  document.getElementById("crossover-item").addEventListener("change", function (event) {
+    state.selectedCrossoverItem = event.currentTarget.value;
+    renderAnalysis();
+  });
+  document.getElementById("flag-filter-bidder").addEventListener("change", function () {
+    try {
+      renderFlagRows(getAnalysisResult());
+    } catch (error) {
+      setAnalysisStatus("Could not filter warning flags: " + error.message, "error");
+    }
+  });
+  document.getElementById("flag-filter-type").addEventListener("change", function () {
+    try {
+      renderFlagRows(getAnalysisResult());
+    } catch (error) {
+      setAnalysisStatus("Could not filter warning flags: " + error.message, "error");
+    }
+  });
+  document.getElementById("warning-flag-rows").addEventListener("change", function (event) {
+    const input = event.target.closest("[data-flag-key]");
+    if (!input) return;
+    state.project.flagNotes = state.project.flagNotes || {};
+    state.project.flagNotes[input.dataset.flagKey] = input.value;
+    markProjectChanged();
+  });
+  document.addEventListener("change", function (event) {
+    const input = event.target;
+    if (input.matches("[data-what-if-number]")) {
+      saveWhatIfQuantity(input);
+      return;
+    }
+    if (input.matches("[data-alternate-index]")) {
+      state.project.alternates[Number(input.dataset.alternateIndex)].included = input.value === "true";
+      markProjectChanged();
+      renderAnalysis();
+      return;
+    }
+    if (input.matches("[data-leveling-bid][data-leveling-item]")) {
+      const bid = state.project.bids[Number(input.dataset.levelingBid)];
+      const adjustment = parseOptionalNumber(input.value);
+      if (!bid || (input.value !== "" && adjustment === null)) {
+        setAnalysisStatus("Enter a valid signed dollar adjustment.", "error");
+        return;
+      }
+      bid.leveling = bid.leveling || {};
+      bid.leveling[input.dataset.levelingItem] = adjustment || 0;
+      markProjectChanged();
+      renderAnalysis();
+      return;
+    }
+    if (input.matches("[data-bid-score-index][data-bid-score-field]")) {
+      saveBidScoreInput(input);
+    }
+  });
   document.getElementById("bid-list").addEventListener("click", function (event) {
     const includeButton = event.target.closest("[data-include-outdated]");
     const excludeButton = event.target.closest("[data-exclude-outdated]");

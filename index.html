@@ -190,18 +190,113 @@
     </section>
 
     <section class="workspace" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" data-panel="compare" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">3</span><div><p class="eyebrow">Review results</p><h2>Compare</h2><p>Review totals, rankings, estimate differences and warning flags.</p></div></div>
-      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>Comparison is not ready</h3><p>Enter at least two eligible bids to compare them in a later stage.</p></div>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">6</span><div><p class="eyebrow">Build stage 6 of 8</p><h2>Compare</h2><p>Review bid amounts, current-scope totals, rankings, estimate differences and warning flags. Low-bid highlighting is not an award decision.</p></div></div>
+      <section class="designer-section" aria-labelledby="comparison-settings-heading">
+        <div class="section-heading"><h3 id="comparison-settings-heading">Comparison settings</h3><button class="button button-primary" id="recalculate-project" type="button">Recalculate current project</button></div>
+        <div class="form-grid">
+          <label>Approved project budget ($)<input id="project-budget-input" type="number" min="0" step="any"></label>
+          <label>Flag threshold (%)<input id="flag-threshold-input" type="number" min="5" max="50" step="1" value="25"></label>
+        </div>
+        <p id="analysis-status" class="status-message" role="status" aria-live="polite">Results calculate from the current project data.</p>
+        <p id="comparison-summary" class="field-help"></p>
+      </section>
+      <section class="designer-section" aria-labelledby="comparison-table-heading">
+        <h3 id="comparison-table-heading">Bid comparison</h3>
+        <p class="field-help">Amounts use USD. Outdated original totals and matched-item subtotals are shown separately and are never ranked against current totals.</p>
+        <div class="table-scroll"><table id="comparison-table" class="data-table comparison-table"></table></div>
+        <div id="comparison-skips" class="analysis-notes"></div>
+      </section>
+      <section class="designer-section" aria-labelledby="item-comparison-heading">
+        <h3 id="item-comparison-heading">Item prices compared with estimates</h3>
+        <p class="field-help">The percentage is N/A when an estimate is zero or missing. A warning icon and outline indicate a threshold flag.</p>
+        <div class="table-scroll"><table id="item-comparison-grid" class="data-table comparison-table"></table></div>
+      </section>
+      <section class="designer-section" aria-labelledby="warning-flags-heading">
+        <h3 id="warning-flags-heading">Warning flags</h3>
+        <div class="form-grid flag-filters">
+          <label>Filter by bidder<select id="flag-filter-bidder"><option value="">All eligible bidders</option></select></label>
+          <label>Filter by flag type<select id="flag-filter-type"><option value="">All flag types</option></select></label>
+        </div>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Item</th><th scope="col">Flag type</th><th scope="col">Message</th><th scope="col">Note (optional)</th></tr></thead><tbody id="warning-flag-rows"></tbody></table></div>
+      </section>
+      <section class="designer-section chart-card" aria-labelledby="bid-total-chart-heading">
+        <h3 id="bid-total-chart-heading">Bid totals vs. estimate</h3>
+        <p class="field-help">Eligible complete current-scope adjusted totals; outdated or incomplete totals are not treated as comparable.</p>
+        <div class="chart-container"><canvas id="bid-total-chart" role="img" aria-label="Bid totals compared with the estimate and project budget"></canvas></div>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Adjusted total ($)</th><th scope="col">Estimate total ($)</th><th scope="col">Budget ($)</th></tr></thead><tbody id="bid-total-chart-values"></tbody></table></div>
+      </section>
     </section>
 
     <section class="workspace" id="panel-adjust" role="tabpanel" aria-labelledby="tab-adjust" data-panel="adjust" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">4</span><div><p class="eyebrow">Explore scenarios</p><h2>Adjust</h2><p>Explore leveling, alternates and quantity changes without changing original bids.</p></div></div>
-      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>No adjustments yet</h3><p>Scenario controls will be available after comparison calculations are built.</p></div>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">6</span><div><p class="eyebrow">Build stage 6 of 8</p><h2>Adjust</h2><p>Explore leveling, alternate inclusion and quantity scenarios without changing original bid prices or quantities.</p></div></div>
+      <section class="designer-section" aria-labelledby="what-if-heading">
+        <h3 id="what-if-heading">What-if quantities</h3>
+        <p class="field-help">Enter a scenario quantity. A zero quantity is allowed for what-if analysis; original bid-sheet quantities remain unchanged.</p>
+        <div class="table-scroll"><table class="editor-table"><thead><tr><th scope="col">Item</th><th scope="col">Current quantity</th><th scope="col">What-if quantity</th></tr></thead><tbody id="what-if-rows"></tbody></table></div>
+        <button class="button button-secondary" id="reset-what-if" type="button">Reset what-if quantities</button>
+      </section>
+      <section class="designer-section" aria-labelledby="alternate-controls-heading">
+        <h3 id="alternate-controls-heading">Alternate inclusion</h3>
+        <div id="alternate-controls"></div>
+      </section>
+      <section class="designer-section" aria-labelledby="leveling-heading">
+        <h3 id="leveling-heading">Leveling adjustments by item ($)</h3>
+        <p class="field-help">Signed adjustments change comparison totals only. They never change the submitted bid or contract amount.</p>
+        <div class="table-scroll"><table id="leveling-table" class="editor-table"></table></div>
+      </section>
+      <section class="designer-section" aria-labelledby="adjusted-results-heading">
+        <h3 id="adjusted-results-heading">Original and adjusted comparison</h3>
+        <p class="field-help">Outdated bids' submitted totals and matched-item subtotals are shown separately in Compare. These ranks use complete current-scope totals only.</p>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Original current-scope total ($)</th><th scope="col">Original current-scope rank</th><th scope="col">Adjusted total ($)</th><th scope="col">Adjusted rank</th><th scope="col">What-if adjusted total ($)</th><th scope="col">What-if rank</th></tr></thead><tbody id="adjusted-result-rows"></tbody></table></div>
+      </section>
+      <section class="designer-section" aria-labelledby="crossover-heading">
+        <h3 id="crossover-heading">Low-bid crossover</h3>
+        <label class="inline-label">Item for quantity analysis<select id="crossover-item"></select></label>
+        <p id="crossover-summary" class="field-help"></p>
+        <div class="chart-container"><canvas id="what-if-chart" role="img" aria-label="What-if total by item quantity for eligible complete bids"></canvas></div>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Low bidder before</th><th scope="col">Crossover quantity</th><th scope="col">Low bidder after</th></tr></thead><tbody id="what-if-chart-values"></tbody></table></div>
+      </section>
     </section>
 
     <section class="workspace" id="panel-scores" role="tabpanel" aria-labelledby="tab-scores" data-panel="scores" tabindex="0" hidden>
-      <div class="stage-card"><span class="stage-number" aria-hidden="true">5</span><div><p class="eyebrow">Record the decision</p><h2>Scores</h2><p>Review price, schedule, safety, experience, completeness and risk information, then record your award.</p></div></div>
-      <div class="empty-state"><div class="empty-icon" aria-hidden="true">+</div><h3>Scores are not ready</h3><p>Scoring and award controls will follow the comparison stages.</p></div>
+      <div class="stage-card"><span class="stage-number" aria-hidden="true">6</span><div><p class="eyebrow">Build stage 6 of 8</p><h2>Scores</h2><p>Review best-value, completeness and risk scores, then record your award decision and reason.</p></div></div>
+      <section class="designer-section" aria-labelledby="score-settings-heading">
+        <h3 id="score-settings-heading">Scoring weights (must total 100%)</h3>
+        <div class="form-grid score-weights">
+          <label>Price weight (%)<input id="weight-price" type="number" min="0" max="100" step="1"></label>
+          <label>Schedule weight (%)<input id="weight-schedule" type="number" min="0" max="100" step="1"></label>
+          <label>Safety weight (%)<input id="weight-safety" type="number" min="0" max="100" step="1"></label>
+          <label>Experience weight (%)<input id="weight-experience" type="number" min="0" max="100" step="1"></label>
+        </div>
+        <p class="field-help">Best-value and completeness scores: higher is better. Risk score: higher is worse. Partial scores are informational and are not ranked.</p>
+      </section>
+      <section class="designer-section" aria-labelledby="bidder-score-inputs-heading">
+        <h3 id="bidder-score-inputs-heading">Bidder schedule and evaluation inputs</h3>
+        <div class="table-scroll"><table class="editor-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Schedule (calendar days)</th><th scope="col">Safety (0–100 points)</th><th scope="col">Experience (0–100 points)</th></tr></thead><tbody id="bidder-score-input-rows"></tbody></table></div>
+      </section>
+      <section class="designer-section" aria-labelledby="score-table-heading">
+        <h3 id="score-table-heading">Eligible bidder scores</h3>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Price points (higher is better)</th><th scope="col">Schedule points (higher is better)</th><th scope="col">Safety points (higher is better)</th><th scope="col">Experience points (higher is better)</th><th scope="col">Best-value score (higher is better)</th><th scope="col">Completeness (higher is better)</th><th scope="col">Risk (higher is worse)</th><th scope="col">Risk breakdown</th></tr></thead><tbody id="score-rows"></tbody></table></div>
+      </section>
+      <section class="designer-section chart-card" aria-labelledby="best-value-chart-heading">
+        <h3 id="best-value-chart-heading">Best-value breakdown</h3>
+        <p class="field-help">Comparable chart bars include complete best-value scores only. Partial scores and omitted factors remain in the table.</p>
+        <div class="chart-container"><canvas id="best-value-chart" role="img" aria-label="Weighted best-value points by factor for complete eligible bids"></canvas></div>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Bidder</th><th scope="col">Price contribution</th><th scope="col">Schedule contribution</th><th scope="col">Safety contribution</th><th scope="col">Experience contribution</th><th scope="col">Total points</th></tr></thead><tbody id="best-value-chart-values"></tbody></table></div>
+      </section>
+      <section class="designer-section" aria-labelledby="award-heading">
+        <h3 id="award-heading">Award decision</h3>
+        <div class="form-grid">
+          <label>Awarded bidder<select id="award-bidder"><option value="">Not awarded</option></select></label>
+          <label>Award date<input id="award-date" type="date"></label>
+          <label class="form-span">Reason for award (required when awarding; 1–1,000 characters)<textarea id="award-reason" maxlength="1000" rows="3"></textarea></label>
+        </div>
+        <div class="designer-actions">
+          <button class="button button-primary" id="save-award" type="button">Save award</button>
+          <button class="button button-secondary" id="clear-award" type="button">Clear award</button>
+        </div>
+        <p id="award-status" class="status-message" role="status" aria-live="polite"></p>
+      </section>
     </section>
 
     <section class="workspace" id="panel-change-orders" role="tabpanel" aria-labelledby="tab-change-orders" data-panel="change-orders" tabindex="0" hidden>
